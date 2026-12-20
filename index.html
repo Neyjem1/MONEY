@@ -354,10 +354,10 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
 const $=id=>document.getElementById(id);
 const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const DEFAULT_API='https://seymur13-production.up.railway.app';
+const DEFAULT_API='https://money-production-ebdd12bd.up.railway.app';
 function resolveApi(){
   if(window.SEYMUR13_API) return window.SEYMUR13_API;
-  const s=LS.get('s13_api'); if(s) return s;
+  const s=LS.get('s13_api'); if(s&&!/github\.io/.test(s)) return s; // github.io server deyil, səhv saxlanıbsa yox say
   if(/^https?:$/.test(location.protocol)&&!/github\.io$/.test(location.hostname)) return location.origin;
   return DEFAULT_API;
 }

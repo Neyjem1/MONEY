@@ -260,6 +260,8 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
 
   <!-- ===== İKİLİ OPSİON ===== -->
   <section class="tab" id="tab-ikili">
+    <h2>🎯 Deriv demo <span class="sub">CALL / PUT · $10 · 5 tik</span></h2>
+    <div class="card" id="dvBox"><span class="mut">Yüklənir…</span></div>
     <h2>⚡ 5 saniyəlik ikili <span class="sub">virtual · $10 · avtomatik</span></h2>
     <div class="card" id="flBox"><span class="mut">Yüklənir…</span></div>
     <h2>İkili opsion <span class="sub">Deriv · CALL / PUT</span></h2>
@@ -427,7 +429,7 @@ function setTab(t){
   if(t==='radar') requestAnimationFrame(loop);
   if(t==='stat') renderStats();
   if(t==='quick') loadQuick();
-  if(t==='ikili'){ binInit(); loadFlash(); }
+  if(t==='ikili'){ binInit(); loadFlash(); loadDeriv(); }
   if(t!=='ikili') binLiveStop();
 }
 setInterval(()=>{ $('clock').textContent=new Date().toLocaleTimeString('az-AZ'); },1000);
@@ -454,6 +456,15 @@ function renderTrader(d){
     d.open.map(p=>r(`⏱ ${esc(short(p.symbol))} ${esc(p.side)}`,`stop ${fp(p.sl)} · hədəf ${fp(p.tp)}`)).join('')+
     d.history.slice(0,10).map(t=>r(`${t.pnl>0?'✅':'❌'} ${esc(short(t.symbol))} ${esc(t.side)} · ${esc(t.reason)}`,`<span class="${tone(t.pnl)}">${money(t.pnl)}</span>`)).join('');
 }
+async function loadDeriv(){
+  try{
+    const d=await api('/api/deriv'), s=d.stats, r=(n,v)=>`<div class="srow"><span>${n}</span><b>${v}</b></div>`;
+    $('dvBox').innerHTML=r('Vəziyyət',esc(d.status))+(d.balance!=null?r('💼 Demo balans',`$${Number(d.balance).toFixed(2)}`):'')+
+      r('Əməliyyat',`${s.count} · ✅${s.wins} ❌${s.losses} <span class="${tone(s.total)}">${money(s.total)}</span>`)+
+      d.history.map(t=>r(`${t.pnl>0?'✅':'❌'} V${esc(t.symbol.replace('1HZ','').replace('V',''))} ${esc(t.type)}`,`<span class="${tone(t.pnl)}">${money(t.pnl)}</span>`)).join('')+
+      `<div class="mut" style="font-size:11.5px;margin-top:6px">Synthetic indekslər təsadüfi generatorla yaranır, nəticə təsadüfə bağlıdır. Yalnız demo hesab.</div>`;
+  }catch(e){ $('dvBox').innerHTML='<span class="mut">Məlumat alınmadı</span>'; }
+}
 async function loadFlash(){
   try{ renderFlash(await api('/api/flash')); }catch(e){ $('flBox').innerHTML='<span class="mut">Məlumat alınmadı</span>'; }
 }
@@ -466,7 +477,7 @@ function renderFlash(d){
     d.history.slice(0,15).map(t=>r(`${t.pnl>0?'✅':t.pnl<0?'❌':'➖'} ${esc(short(t.symbol))} ${t.side==='LONG'?'CALL':'PUT'} <span class="mut">${new Date(t.t).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku'})}</span>`,`<span class="${tone(t.pnl)}">${money(t.pnl)}</span>`)).join('')+
     `<div class="mut" style="font-size:11.5px;margin-top:6px">1 saat · 4 saat · 1 gün · 1 həftə şamları · 23 indikator · hər ${d.everyMin} dəqiqədən bir · ödəniş ${d.payout*100}%</div>`;
 }
-setInterval(()=>{ if(activeTab==='ikili') loadFlash(); },10000);
+setInterval(()=>{ if(activeTab==='ikili'){ loadFlash(); loadDeriv(); } },10000);
 let qMin=5, qData=null;
 function markHold(){ document.querySelectorAll('#qHolds button').forEach(b=>b.style.opacity=+b.dataset.m===qMin?1:.5); }
 document.querySelectorAll('#qHolds button').forEach(b=>b.onclick=()=>{ qMin=+b.dataset.m; markHold(); if(qData) renderQuick(qData); });

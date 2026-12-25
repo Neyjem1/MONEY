@@ -9,6 +9,7 @@ import { clamp, rsi, atr, macroTrend, expectedRange, adx, analyze, directionalLe
 import WebSocket, { WebSocketServer } from 'ws';
 import { createQuickTest, createPlanner, prevLevels, passesFilter } from './quicktest.js';
 import { frame30 } from './coinradar.js';
+import { councilVote } from './council.js';
 import { createTrader } from './trader.js';
 import { createBigNotifier, bigSignal } from './bigsignal.js';
 import { createDerivDemo } from './derivdemo.js';
@@ -298,6 +299,7 @@ function paperOpen(entry,sl){
   return {risk:+risk.toFixed(4),qty,notional:+notional.toFixed(2),fees:+(notional*(PAPER_FEE+PAPER_SLIP)*2).toFixed(4)};
 }
 // Erkən mənfəət: hədəfi gözləmədən, komissiyadan sonra qazanc varsa bağla (stop və hədəf qüvvədə qalır)
+const COUNCIL_MIN = Number(process.env.COUNCIL_MIN || 7); // 10 treyderdən neçəsi razı olmalıdır (0 = söndürülür)
 const EARLY_CLOSE = String(process.env.EARLY_CLOSE || 'true').toLowerCase() === 'true';
 const EARLY_AFTER_MIN = Number(process.env.EARLY_AFTER_MIN || 5);
 const EARLY_MIN_NET = Number(process.env.EARLY_MIN_NET_PCT || 0.2) / 100;   // komissiyadan sonra, mövqe həcminə görə
@@ -481,7 +483,8 @@ function signalMessage(r){
     `🚀 TP3      <code>${fmt(r.tp3)}</code>   <i>+3R</i>`,
     SN,
     `⚙️ Leverage ${suggestLeverage(r.confidence,atrPct)}   ·   R:R 1:${(r.rr||2).toFixed(1)}`,
-    `📊 ADX ${r.adx!=null?Number(r.adx).toFixed(0):'–'}  ·  ATR ${atrPct!=null?atrPct.toFixed(2)+'%':'–'}${macro?'  ·  1D '+macro:''}`
+    `📊 ADX ${r.adx!=null?Number(r.adx).toFixed(0):'–'}  ·  ATR ${atrPct!=null?atrPct.toFixed(2)+'%':'–'}${macro?'  ·  1D '+macro:''}`,
+    ...(r.council?[`👥 Şura: <b>${r.council.yes}/${r.council.total}</b>`]:[])
   ];
   if(r.paperInfo) L.push(`📒 Paper: risk <b>${r.paperInfo.risk.toFixed(2)}</b> USDT  ·  ölçü ≈ ${fmt(+r.paperInfo.qty.toPrecision(4))} ${coin}`);
   L.push(SN,`💡 <i>TP1-ə çatanda stopu girişə çək. Heç bir siqnal 100% deyil — yalnız itirə biləcəyin qədər risk et.</i>`,`<i>#${coin} #${r.signal} #${String(r.grade).replace('+','plus')} · ${bakuTime(r.time||Date.now())}</i>`,LN);
@@ -624,6 +627,9 @@ async function scan(){
       // Stop-dan sonra bu simvolda bir müddət yeni siqnal yoxdur (yan bazarda ardıcıl itkinin qarşısı)
       const lastClosed=[...state.tracked].reverse().find(t=>t.symbol===symbol&&t.status==='closed');
       if(lastClosed&&lastClosed.result==='SL'&&now-lastClosed.closedAt<LOSS_LOCKOUT_MIN*60000)continue;
+      const council=councilVote(getCandles,symbol,r.signal,r.price,r.levels,now);
+      r.council=council;
+      if(council.yes<COUNCIL_MIN)continue;               // şura razı deyil
       const id=`${symbol}-${now}`;
       const item={id,symbol,signal:r.signal,confidence:r.confidence,grade:r.grade,price:r.price,sl:r.sl,tp1:r.tp1,tp2:r.tp2,tp3:r.tp3,rr:r.rr,atr:r.atr,
         time:now,aligned:r.radar.aligned,total:r.radar.total,layers:r.radar.layers.map(x=>({s:x.s,v:x.v}))};

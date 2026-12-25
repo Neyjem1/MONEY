@@ -548,7 +548,7 @@ async function executeTrade(symbol,r){
   return res;
 }
 
-// 5 dəqiqəlik virtual test (real order YOXDUR). Söndürmək üçün QUICK_TEST=false
+// 5 dəq / 15 dəq / 1 saat / 4 saat virtual test (real order YOXDUR). Söndürmək üçün QUICK_TEST=false
 const QUICK_TEST=!/^(0|false|off)$/i.test(process.env.QUICK_TEST||'true');
 const quick=createQuickTest({getPrice:getTickerPrice,send:sendTelegram,fee:PAPER_FEE,slip:PAPER_SLIP,onChange:()=>saveState()});
 

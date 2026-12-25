@@ -10,6 +10,7 @@ import WebSocket, { WebSocketServer } from 'ws';
 import { createQuickTest, createPlanner, prevLevels, passesFilter } from './quicktest.js';
 import { createTrader } from './trader.js';
 import { indicatorVotes } from './indicators.js';
+import { createFlash, bigSignal } from './flash.js';
 
 const PORT = Number(process.env.PORT || 8787);
 const OKX_BASE = 'https://www.okx.com';
@@ -130,6 +131,7 @@ async function discoverTop30(){
 const TIMEFRAMES = ['5m','15m','30m','1H','4H'];
 // Konfluensiya hesablamasına DAXIL EDILMIR — yalnız əlavə kontekst (makro trend + gözlənilən aralıq) üçün
 const MACRO_TF = '1D';
+const WEEK_TF = '1W'; // böyük siqnal üçün həftəlik şam
 const HISTORY_LIMIT = 300;
 // BTC üçün siqnal cooldown-u qalan simvollardan qısa saxlanılır ki, dəyişiklik daha tez bildirilsin
 const BTC_COOLDOWN_MIN = Number(process.env.BTC_COOLDOWN_MIN || Math.max(5, Math.round(SIGNAL_COOLDOWN_MIN/2)));
@@ -171,7 +173,8 @@ function saveState(){
     lastReportedConfidence: [...state.lastReportedConfidence.entries()],
     quick: quick.dump(),
     planner: planner.dump(),
-    trader: trader.dump()
+    trader: trader.dump(),
+    flash: flash.dump()
   };
   if(pgPool){
     pgPool.query(`INSERT INTO siqnal_state(id,data,updated_at) VALUES(1,$1,now()) ON CONFLICT(id) DO UPDATE SET data=$1, updated_at=now()`,[dump]).catch(()=>{});
@@ -191,6 +194,7 @@ async function loadState(){
   quick.restore(d.quick);
   if(d.quick?.v===2) planner.restore(d.planner);
   trader.restore(d.trader);
+  flash.restore(d.flash);
   if(Array.isArray(d.signals)) state.signals = d.signals.filter(x=>x&&x.id);
   if(Array.isArray(d.tracked)) state.tracked = d.tracked;
   if(Array.isArray(d.muted)) state.muted = new Map(d.muted);
@@ -561,10 +565,16 @@ const quick=createQuickTest({getPrice:getTickerPrice,send:sendTelegram,fee:PAPER
 // Treyder rejimi (virtual): yalnız güclü siqnal, stop + 2R hədəf, 1% risk
 const trader=createTrader({send:sendTelegram,fee:PAPER_FEE,slip:PAPER_SLIP,expireH:TRACK_EXPIRE_H,onChange:()=>saveState()});
 
+// Böyük siqnal + 5 saniyəlik virtual ikili ($10). Söndürmək üçün FLASH=false, tezlik: FLASH_EVERY_MIN
+const FLASH=!/^(0|false|off)$/i.test(process.env.FLASH||'true');
+const bigOf=(symbol,now)=>bigSignal(getCandles,symbol,now);
+const flash=createFlash({getPrice:getTickerPrice,send:sendTelegram,signalOf:bigOf,everyMin:Number(process.env.FLASH_EVERY_MIN||5),onChange:()=>saveState()});
+
 // Test sistemi: hər müddətin öz analizi, öz açılışı, öz bağlanışı
 const planner=createPlanner({
   analyzeFrame:(symbol,tf,now)=>{const ms={'5m':3e5,'15m':9e5,'1H':36e5,'4H':144e5,'1D':864e5}[tf];const c=getCandles(symbol,tf).filter(c=>c.t+ms<=now&&c.confirm!==0),a=analyze(c);return a&&{...a,votes:indicatorVotes(c)};},
   levelsOf:symbol=>prevLevels(getCandles(symbol,MACRO_TF)),
+  bigOf:(symbol,now)=>bigOf(symbol,now).side,
   start:(...a)=>quick.start(...a),cost:2*(PAPER_FEE+PAPER_SLIP),onError:e=>{state.lastError='planner: '+e.message;}
 });
 
@@ -574,6 +584,7 @@ async function scan(){
   try{ resolveTracked(); }catch(e){ state.lastError='resolveTracked: '+e.message; }
   try{ trader.resolve(getCandles); }catch(e){ state.lastError='trader: '+e.message; }
   if(QUICK_TEST)planner.run(activeSymbols).then(()=>saveState()).catch(e=>{state.lastError='planner: '+e.message;});
+  if(FLASH)flash.run(activeSymbols).catch(e=>{state.lastError='flash: '+e.message;});
   for(const symbol of activeSymbols){
     try{
       const r=await fullAnalysis(symbol); if(!r)continue;
@@ -619,11 +630,11 @@ function connectMarketWS(){
   ws.on('open',async()=>{
     const wasReconnect=wsEverConnected;
     state.wsConnected=true;wsEverConnected=true;
-    ws.send(JSON.stringify({op:'subscribe',args:activeSymbols.flatMap(instId=>[...TIMEFRAMES,MACRO_TF].map(channel=>({channel:`candle${channel}`,instId})))}));
+    ws.send(JSON.stringify({op:'subscribe',args:activeSymbols.flatMap(instId=>[...TIMEFRAMES,MACRO_TF,WEEK_TF].map(channel=>({channel:`candle${channel}`,instId})))}));
     broadcast({type:'state',...publicState()});
     if(wasReconnect){
       // Qırılma müddətində yaranan şam boşluğunu doldur (əks halda analiz köhnə/natamam data üzərində qalır)
-      for(const s of activeSymbols)for(const tf of TIMEFRAMES){
+      for(const s of activeSymbols)for(const tf of [...TIMEFRAMES,MACRO_TF,WEEK_TF]){
         try{await fetchCandleHistory(s,tf);}catch(e){}
         await new Promise(r=>setTimeout(r,150));
       }
@@ -720,11 +731,11 @@ async function handleTelegram(cmd){
     if(!await quick.start(s,side,Number(args[2])||null))return sendTelegram(`${s} üzrə test açılmadı (bəlkə artıq açıqdır).`);
     return;
   }
-  if(name==='/netice')return sendTelegram(quick.summary());
+  if(name==='/netice')return sendTelegram(quick.summary()+'\n\n'+flash.summary());
   if(name==='/treyder')return sendTelegram(trader.summary());
   if(name==='/sifirla'){
     if((args[0]||'').toUpperCase()!=='TAM')return sendTelegram('Bütün virtual test və Treyder skorları silinəcək. Təsdiq üçün: /sifirla TAM');
-    quick.reset(); planner.reset(); trader.reset();
+    quick.reset(); planner.reset(); trader.reset(); flash.reset();
     return sendTelegram('✅ Virtual test və Treyder hesabı 0-dan başladı.');
   }
   if(name==='/radar'){
@@ -832,6 +843,7 @@ app.get('/api/binary/watch',async(req,res)=>{
 app.get('/api/binary/symbols',async(req,res)=>{ try{ const r=await resolveSymbol(String(req.query.q||'').slice(0,40)); res.json({best:r.best,alternatives:r.alternatives}); }catch(e){ res.status(400).json({error:e.message}); } });
 app.get('/api/radar',(req,res)=>res.json({time:Date.now(),min:MIN_SIGNAL_RADAR,list:radarList()}));
 app.get('/api/quick',(req,res)=>res.json(quick.data()));
+app.get('/api/flash',(req,res)=>res.json(flash.data()));
 app.get('/api/trader',(req,res)=>res.json(trader.data()));
 app.get('/api/stats',(req,res)=>res.json(computeStats()));
 app.get('/api/signals',(req,res)=>{
@@ -839,7 +851,7 @@ app.get('/api/signals',(req,res)=>{
   res.json(state.signals.slice(0,100).map(s=>{const t=byId.get(s.id);return {...s,status:t?.status||'unknown',result:t?.result||null,tp1Hit:!!t?.tp1Hit,r:t?.r??null,pnl:t?.pnl??null,be:!!t?.be,closedAt:t?.closedAt||null};}));
 });
 
-const server=app.listen(PORT,async()=>{console.log(`SEYMUR13 server on :${PORT}`);await initDb();await loadState();if(!ADMIN_API_KEY)console.warn('XƏBƏRDARLIQ: ADMIN_API_KEY təyin edilməyib — /api/trade, /api/close, /api/scanner, /api/balance, /api/positions, /api/notify deaktiv olacaq.');try{if(AUTO_TOP30){symbols=await discoverTop30();if(!symbols.includes(BTC_SYMBOL))symbols.unshift(BTC_SYMBOL);console.log('AUTO_TOP30: OKX-da real həcmə görə seçilən simvollar:',symbols.join(', '));}await loadInstruments();activeSymbols=symbols.filter(s=>state.instruments.has(s));const skipped=symbols.filter(s=>!state.instruments.has(s));if(skipped.length)console.warn('OKX SWAP-da tapılmadı, ötürüldü:',skipped.join(', '));for(const s of activeSymbols)for(const tf of [...TIMEFRAMES,MACRO_TF]){try{await fetchCandleHistory(s,tf);}catch(e){console.error(`Candle load failed ${s} ${tf}:`,e.message);}await new Promise(r=>setTimeout(r,250));}
+const server=app.listen(PORT,async()=>{console.log(`SEYMUR13 server on :${PORT}`);await initDb();await loadState();if(!ADMIN_API_KEY)console.warn('XƏBƏRDARLIQ: ADMIN_API_KEY təyin edilməyib — /api/trade, /api/close, /api/scanner, /api/balance, /api/positions, /api/notify deaktiv olacaq.');try{if(AUTO_TOP30){symbols=await discoverTop30();if(!symbols.includes(BTC_SYMBOL))symbols.unshift(BTC_SYMBOL);console.log('AUTO_TOP30: OKX-da real həcmə görə seçilən simvollar:',symbols.join(', '));}await loadInstruments();activeSymbols=symbols.filter(s=>state.instruments.has(s));const skipped=symbols.filter(s=>!state.instruments.has(s));if(skipped.length)console.warn('OKX SWAP-da tapılmadı, ötürüldü:',skipped.join(', '));for(const s of activeSymbols)for(const tf of [...TIMEFRAMES,MACRO_TF,WEEK_TF]){try{await fetchCandleHistory(s,tf);}catch(e){console.error(`Candle load failed ${s} ${tf}:`,e.message);}await new Promise(r=>setTimeout(r,250));}
     // Başlanğıc təsdiqi — server sükutla "işə düşüb amma heç nə göstərmir" vəziyyətinə düşəndə bunu görmək üçün
     const loadedOk=activeSymbols.filter(s=>getCandles(s,'15m').length>=60);
     const telegramOk=await verifyTelegramSetup();

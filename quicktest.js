@@ -42,9 +42,10 @@ export function passesFilter(r, side, min, cost = 0.0016) {
 export const PLAN = { 5: ['5m', '15m'], 15: ['15m', '1H'], 60: ['1H', '4H'], 240: ['4H', '1D'] };
 
 // main/higher — engine.js analyze() nəticəsi (yalnız bağlanmış şamlardan)
-export function decide(main, higher, min, levels = null, price = 0, cost = 0.0016) {
+export function decide(main, higher, min, levels = null, price = 0, cost = 0.0016, big = 'WAIT') {
   if (!main || !higher || !['LONG', 'SHORT'].includes(main.signal)) return null;
   const side = main.signal, d = side === 'LONG' ? 1 : -1;
+  if (big !== 'WAIT' && big !== side) return null; // böyük siqnalın (1H·4H·1D·1W) əksinə açılmır
   // uzanmış qiymət (zirvədə LONG / dibdə SHORT), yan bazar və kəskin sıçrayışda açılmır
   if (main.stretched || main.spike || main.regime === 'range') return null;
   const vote = main.votes ? voteCheck(main.votes, side) : null;
@@ -59,7 +60,7 @@ export function decide(main, higher, min, levels = null, price = 0, cost = 0.001
 }
 
 // Hər yeni şamda bir dəfə: bütün coinləri analiz edib uyğun olanların hamısını açır (güclülər birinci)
-export function createPlanner({ analyzeFrame, levelsOf, start, holds = HOLDS, top = Infinity, delayMs = 20000, cost = 0.0016, onError = () => {} }) {
+export function createPlanner({ analyzeFrame, levelsOf, start, holds = HOLDS, top = Infinity, delayMs = 20000, cost = 0.0016, bigOf = () => 'WAIT', onError = () => {} }) {
   let last = {}; // dəqiqə -> analiz edilmiş son şam
   let busy = false;
   async function run(symbols, now = Date.now()) {
@@ -76,7 +77,7 @@ export function createPlanner({ analyzeFrame, levelsOf, start, holds = HOLDS, to
             const [a, b] = PLAN[min];
             const main = analyzeFrame(symbol, a, now), higher = analyzeFrame(symbol, b, now);
             if (main && higher) ready++;
-            const x = decide(main, higher, min, levelsOf(symbol), main?.price, cost);
+            const x = decide(main, higher, min, levelsOf(symbol), main?.price, cost, bigOf(symbol, now));
             if (x) found.push({ symbol, ...x });
           } catch (e) { onError(e); }
         }

@@ -260,6 +260,8 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
 
   <!-- ===== İKİLİ OPSİON ===== -->
   <section class="tab" id="tab-ikili">
+    <h2>⚡ 5 saniyəlik ikili <span class="sub">virtual · $10 · avtomatik</span></h2>
+    <div class="card" id="flBox"><span class="mut">Yüklənir…</span></div>
     <h2>İkili opsion <span class="sub">Deriv · CALL / PUT</span></h2>
     <div class="card">
       <div class="bin-in"><input class="in" id="binQ" placeholder="Cüt yaz: usd cad, eur usd, btc, xau, vol 100" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn gold" id="binGo">SKAN ET</button></div>
@@ -425,7 +427,7 @@ function setTab(t){
   if(t==='radar') requestAnimationFrame(loop);
   if(t==='stat') renderStats();
   if(t==='quick') loadQuick();
-  if(t==='ikili') binInit();
+  if(t==='ikili'){ binInit(); loadFlash(); }
   if(t!=='ikili') binLiveStop();
 }
 setInterval(()=>{ $('clock').textContent=new Date().toLocaleTimeString('az-AZ'); },1000);
@@ -452,6 +454,19 @@ function renderTrader(d){
     d.open.map(p=>r(`⏱ ${esc(short(p.symbol))} ${esc(p.side)}`,`stop ${fp(p.sl)} · hədəf ${fp(p.tp)}`)).join('')+
     d.history.slice(0,10).map(t=>r(`${t.pnl>0?'✅':'❌'} ${esc(short(t.symbol))} ${esc(t.side)} · ${esc(t.reason)}`,`<span class="${tone(t.pnl)}">${money(t.pnl)}</span>`)).join('');
 }
+async function loadFlash(){
+  try{ renderFlash(await api('/api/flash')); }catch(e){ $('flBox').innerHTML='<span class="mut">Məlumat alınmadı</span>'; }
+}
+function renderFlash(d){
+  const r=(n,v)=>`<div class="srow"><span>${n}</span><b>${v}</b></div>`, s=d.stats;
+  const sig=Object.entries(d.signals).filter(([,x])=>x.side!=='WAIT');
+  $('flBox').innerHTML=r('💼 Balans',`$${d.balance.toFixed(2)} <span class="${tone(s.total)}">${money(s.total)}</span>`)+
+    r('Əməliyyat',`${s.count} · ✅${s.wins} ❌${s.losses} ➖${s.ties}`)+
+    r('Böyük siqnal',sig.length?sig.map(([k,x])=>`${esc(short(k))} ${x.side==='LONG'?'CALL':'PUT'}`).join(', '):'hələ yoxdur')+
+    d.history.slice(0,15).map(t=>r(`${t.pnl>0?'✅':t.pnl<0?'❌':'➖'} ${esc(short(t.symbol))} ${t.side==='LONG'?'CALL':'PUT'} <span class="mut">${new Date(t.t).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku'})}</span>`,`<span class="${tone(t.pnl)}">${money(t.pnl)}</span>`)).join('')+
+    `<div class="mut" style="font-size:11.5px;margin-top:6px">1 saat · 4 saat · 1 gün · 1 həftə şamları · 23 indikator · hər ${d.everyMin} dəqiqədən bir · ödəniş ${d.payout*100}%</div>`;
+}
+setInterval(()=>{ if(activeTab==='ikili') loadFlash(); },10000);
 let qMin=5, qData=null;
 function markHold(){ document.querySelectorAll('#qHolds button').forEach(b=>b.style.opacity=+b.dataset.m===qMin?1:.5); }
 document.querySelectorAll('#qHolds button').forEach(b=>b.onclick=()=>{ qMin=+b.dataset.m; markHold(); if(qData) renderQuick(qData); });

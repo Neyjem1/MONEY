@@ -50,8 +50,8 @@ function cmf(c, p = 20) {
   return v ? sgn(mv / v, 0.02) : 0;
 }
 
-export function indicatorVotes(c) {
-  if (!c || c.length < 80 || atr(c) == null) return null;
+export function indicatorVotes(c, min = 80) {
+  if (!c || c.length < min || atr(c) == null) return null;
   const close = c.map(x => x.c), price = close.at(-1);
   const vs = (a, b) => (a == null || b == null ? 0 : sgn(a - b));
   const e9 = ema(close, 9), e21 = ema(close, 21), e50 = ema(close, 50);

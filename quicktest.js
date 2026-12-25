@@ -1,4 +1,6 @@
 // Vaxtlı test rejimi (5 dəq / 15 dəq / 1 saat / 4 saat) — YALNIZ VİRTUAL PUL. Birjaya heç bir order göndərmir.
+import { voteCheck } from './indicators.js';
+
 export const HOLDS = [5, 15, 60, 240];
 export const holdLabel = m => (m < 60 ? `${m} dəq` : `${m / 60} saat`);
 
@@ -43,24 +45,28 @@ export const PLAN = { 5: ['5m', '15m'], 15: ['15m', '1H'], 60: ['1H', '4H'], 240
 export function decide(main, higher, min, levels = null, price = 0, cost = 0.0016) {
   if (!main || !higher || !['LONG', 'SHORT'].includes(main.signal)) return null;
   const side = main.signal, d = side === 'LONG' ? 1 : -1;
+  // uzanmış qiymət (zirvədə LONG / dibdə SHORT), yan bazar və kəskin sıçrayışda açılmır
+  if (main.stretched || main.spike || main.regime === 'range') return null;
+  const vote = main.votes ? voteCheck(main.votes, side) : null;
+  if (vote && !vote.ok) return null;
   if (!(higher.signal === side || (higher.signal === 'WAIT' && higher.trend * d > 0.15))) return null;
   // güclü (⭐): gözlənilən hərəkət komissiyadan 3 dəfə böyük + ötən gün/ay səviyyələri uyğun
   const k = levels, p = price || main.price;
   const strong = !!k && main.atrPct / 100 >= 3 * cost &&
     (p - k.dayClose) * d > 0 && (p - k.monthClose) * d > 0 &&
     [k.dayHigh, k.dayLow].every(x => Math.abs(p - x) / p >= 0.003);
-  return { side, score: Math.abs(main.score), strong, frames: PLAN[min] };
+  return { side, score: Math.abs(main.score) + (vote ? vote.share * 100 : 0), strong, frames: PLAN[min] };
 }
 
 // Hər yeni şamda bir dəfə: bütün coinləri analiz edib uyğun olanların hamısını açır (güclülər birinci)
-export function createPlanner({ analyzeFrame, levelsOf, start, top = Infinity, delayMs = 20000, cost = 0.0016, onError = () => {} }) {
+export function createPlanner({ analyzeFrame, levelsOf, start, holds = HOLDS, top = Infinity, delayMs = 20000, cost = 0.0016, onError = () => {} }) {
   let last = {}; // dəqiqə -> analiz edilmiş son şam
   let busy = false;
   async function run(symbols, now = Date.now()) {
     if (busy) return;
     busy = true;
     try {
-      for (const min of HOLDS) {
+      for (const min of holds) {
         const bucket = Math.floor((now - delayMs) / (min * 60000));
         if (last[min] === bucket) continue;
         const found = [];
@@ -91,7 +97,7 @@ export function createPlanner({ analyzeFrame, levelsOf, start, top = Infinity, d
   return { run, dump, restore, reset };
 }
 
-export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], holds = HOLDS, fee = 0.0005, slip = 0.0003, payout = 0.8, stake = 100, gapMs = 1100, lateMs = 60000, onChange = () => {} }) {
+export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], holds = HOLDS, fee = 0.0005, slip = 0.0003, payout = 0.8, stake = 100, account = 1000, gapMs = 1100, lateMs = 60000, onChange = () => {} }) {
   const open = new Map(); // "simvol|dəqiqə" -> açıq test
   const empty = () => ({ count: 0, wins: 0, losses: 0, total: Object.fromEntries(levs.map(l => [l, 0])) });
   const stats = Object.fromEntries(holds.map(m => [m, empty()])); // hər müddətin ayrıca skoru
@@ -145,6 +151,12 @@ export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], h
   }
 
   // Hər müddət üçün ayrıca test açır; həmin müddətdə artıq açıq olan coin ötürülür
+  const balance = (m, l) => account + (extra[`acc|${m}`]?.total[l] || 0);
+  const hasMargin = m => {
+    const used = [...open.values()].filter(p => p.min === m && p.acc).length;
+    return used < Math.floor(Math.max(0, Math.min(...levs.map(l => balance(m, l)))) / margin);
+  };
+
   async function start(symbol, side, min = null, strong = false) {
     const free = holds.filter(m => (min == null || m === min) && !open.has(`${symbol}|${m}`));
     if (!free.length) return false;
@@ -160,7 +172,8 @@ export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], h
     for (const m of free) {
       const key = `${symbol}|${m}`;
       const filtered = strong;
-      open.set(key, { symbol, side, min: m, entry, t: now, closeAt: now + m * 60000, filtered });
+      const acc = hasMargin(m);
+      open.set(key, { symbol, side, min: m, entry, t: now, closeAt: now + m * 60000, filtered, acc });
       schedule(key, m * 60000);
       say(`🧪 <b>AÇILDI · ${holdLabel(m)}</b>${filtered ? ' ⭐' : ''}\n${side} ${symbol} · <code>${entry}</code> · $${margin} · ${levs.map(l => l + 'x').join('/')}`);
     }
@@ -194,6 +207,7 @@ export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], h
     });
     if (sum > 0) s.wins++; else s.losses++;
     bump(`${p.side}|${p.min}`, sum, pnls);
+    if (p.acc) bump(`acc|${p.min}`, sum, pnls);
     if (p.filtered) bump(`filtr|${p.min}`, sum, pnls);
     const bin = +binaryPnl(move, stake, payout).toFixed(2);
     bumpBin(`ikili|${p.min}`, bin);
@@ -211,7 +225,8 @@ export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], h
 
   const short = (name, s) => s ? `${name}: ${s.count} test · ✅ ${s.wins} ❌ ${s.losses} · ` + levs.map(l => `${l}x ${usd(s.total[l])}`).join(' · ') : `${name}: hələ yoxdur`;
   const binLine = (name, s) => s ? `${name}: ${s.count} test · ✅ ${s.wins} ❌ ${s.losses} · ${usd(s.total)}` : `${name}: hələ yoxdur`;
-  const summary = () => holds.map(m => [line(m), short('⭐ Filtrli', extra[`filtr|${m}`]), short('LONG', extra[`LONG|${m}`]), short('SHORT', extra[`SHORT|${m}`]), binLine('🎯 İkili', extra[`ikili|${m}`]), binLine('🎯 İkili ⭐', extra[`ikiliF|${m}`])].join('\n')).join('\n\n');
+  const accLine = m => `💼 <b>$${account} balans</b>: ` + levs.map(l => `${l}x $${balance(m, l).toFixed(2)}`).join(' · ') + ` (${extra[`acc|${m}`]?.count || 0} əməliyyat)`;
+  const summary = () => holds.map(m => [line(m), accLine(m), short('⭐ Filtrli', extra[`filtr|${m}`]), short('LONG', extra[`LONG|${m}`]), short('SHORT', extra[`SHORT|${m}`]), binLine('🎯 İkili', extra[`ikili|${m}`]), binLine('🎯 İkili ⭐', extra[`ikiliF|${m}`])].join('\n')).join('\n\n');
 
   const dump = () => ({ v: 2, stats, extra, history, open: [...open.values()].filter(p => p.entry) });
 
@@ -236,7 +251,7 @@ export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], h
   }
 
   const data = () => ({
-    margin, levs, payout, stake,
+    margin, levs, payout, stake, account,
     holds: holds.map(m => ({ min: m, label: holdLabel(m), ...stats[m] })),
     open: [...open.values()],
     extra,

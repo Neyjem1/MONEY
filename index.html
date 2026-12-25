@@ -305,6 +305,7 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
       <button class="btn" id="qB" style="flex:1">💰 Qazanc / İtki</button>
     </div>
     <div id="qErr" class="mut" style="margin-top:10px"></div>
+    <div class="card" id="qAcc" style="margin-top:10px"></div>
     <div id="qList">
       <div class="tiles" id="qCounts"></div>
       <h2>Açıq testlər</h2><div class="card" id="qOpen"></div>
@@ -312,7 +313,7 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
     </div>
     <div id="qMoney" style="display:none"></div>
     <h2>Müqayisə</h2><div class="card" id="qCmp"></div>
-    <div class="note">Hər müddətin öz analizi var (5 dəq: 5m+15m · 15 dəq: 15m+1H · 1 saat: 1H+4H · 4 saat: 4H+1D). ⭐ Filtrli: yalnız güclü siqnallar. 🎯 İkili: virtual CALL/PUT, $100 stavka, 80% ödəniş (başa-baş üçün 55.6% uğur lazımdır).</div>
+    <div class="note">Hər müddətin öz analizi var (5 dəq avtomatik söndürülüb · 15 dəq: 15m+1H · 1 saat: 1H+4H · 4 saat: 4H+1D). 23 indikator səs verir (trend, momentum, həcm, səviyyə); uzanmış qiymət və yan bazarda açılmır. ⭐ Filtrli: yalnız güclü siqnallar. 🎯 İkili: virtual CALL/PUT, $100 stavka, 80% ödəniş (başa-baş üçün 55.6% uğur lazımdır).</div>
   </section>
 
   <!-- ===== MÖVQELƏR ===== -->
@@ -451,7 +452,7 @@ function renderTrader(d){
     d.open.map(p=>r(`⏱ ${esc(short(p.symbol))} ${esc(p.side)}`,`stop ${fp(p.sl)} · hədəf ${fp(p.tp)}`)).join('')+
     d.history.slice(0,10).map(t=>r(`${t.pnl>0?'✅':'❌'} ${esc(short(t.symbol))} ${esc(t.side)} · ${esc(t.reason)}`,`<span class="${tone(t.pnl)}">${money(t.pnl)}</span>`)).join('');
 }
-let qMin=5, qData=null;
+let qMin=15, qData=null;
 function markHold(){ document.querySelectorAll('#qHolds button').forEach(b=>b.style.opacity=+b.dataset.m===qMin?1:.5); }
 document.querySelectorAll('#qHolds button').forEach(b=>b.onclick=()=>{ qMin=+b.dataset.m; markHold(); if(qData) renderQuick(qData); });
 markHold();
@@ -465,6 +466,9 @@ function renderQuick(d){
     tile('Uğur faizi',S.count?Math.round(plus/S.count*100)+'%':'–','','müsbət əməliyyatların payı')+
     tile('Müsbət',plus,'up','ədəd')+tile('Zərər',minus,'down','ədəd');
   const E=d.extra||{};
+  const A=E['acc|'+qMin], base=d.account||1000;
+  $('qAcc').innerHTML=L.map(l=>{ const net=A?A.total[l]||0:0; return `<div class="srow"><span>💼 Balans ${l}x</span><b>$${(base+net).toFixed(2)} <span class="${tone(net)}">${money(net)}</span></b></div>`; }).join('')+
+    `<div class="mut" style="font-size:11.5px;margin-top:6px">$${base} balans · hər mövqe $${d.margin} · eyni anda ən çox ${Math.floor(base/d.margin)} mövqe · ${A?A.count:0} əməliyyat bağlanıb</div>`;
   const row=(n,s,bin)=>`<div class="srow"><span>${n}</span><b>${s?`${s.count} · ✅${s.wins} ❌${s.losses} · `+(bin?`<span class="${tone(s.total)}">${money(s.total)}</span>`:L.map(l=>`${l}x <span class="${tone(s.total[l])}">${money(s.total[l])}</span>`).join(' ')):'–'}</b></div>`;
   $('qCmp').innerHTML=row('Hamısı',S)+row('⭐ Filtrli',E['filtr|'+qMin])+row('LONG',E['LONG|'+qMin])+row('SHORT',E['SHORT|'+qMin])+row('🎯 İkili',E['ikili|'+qMin],true)+row('🎯 İkili ⭐',E['ikiliF|'+qMin],true);
   $('qOpen').innerHTML=O.length?O.map(o=>`<div>⏱ <b>${esc(short(o.symbol))}</b> ${esc(o.side)} <span class="mut">bağlanır: ${new Date(o.closeAt).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku'})}</span></div>`).join(''):'<span class="mut">Açıq test yoxdur</span>';

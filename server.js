@@ -9,6 +9,7 @@ import { clamp, rsi, atr, macroTrend, expectedRange, adx, analyze, directionalLe
 import WebSocket, { WebSocketServer } from 'ws';
 import { createQuickTest, createPlanner, prevLevels, passesFilter } from './quicktest.js';
 import { createTrader } from './trader.js';
+import { indicatorVotes } from './indicators.js';
 
 const PORT = Number(process.env.PORT || 8787);
 const OKX_BASE = 'https://www.okx.com';
@@ -562,7 +563,8 @@ const trader=createTrader({send:sendTelegram,fee:PAPER_FEE,slip:PAPER_SLIP,expir
 
 // Test sistemi: hər müddətin öz analizi, öz açılışı, öz bağlanışı
 const planner=createPlanner({
-  analyzeFrame:(symbol,tf,now)=>{const ms={'5m':3e5,'15m':9e5,'1H':36e5,'4H':144e5,'1D':864e5}[tf];return analyze(getCandles(symbol,tf).filter(c=>c.t+ms<=now));},
+  holds:[15,60,240],   // 5 dəqiqəlik avtomatik açılmır: komissiya nəticəni minusa salırdı
+  analyzeFrame:(symbol,tf,now)=>{const ms={'5m':3e5,'15m':9e5,'1H':36e5,'4H':144e5,'1D':864e5}[tf];const c=getCandles(symbol,tf).filter(c=>c.t+ms<=now&&c.confirm!==0),a=analyze(c);return a&&{...a,votes:indicatorVotes(c)};},
   levelsOf:symbol=>prevLevels(getCandles(symbol,MACRO_TF)),
   start:(...a)=>quick.start(...a),cost:2*(PAPER_FEE+PAPER_SLIP),onError:e=>{state.lastError='planner: '+e.message;}
 });

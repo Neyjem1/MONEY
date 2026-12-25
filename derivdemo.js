@@ -3,7 +3,7 @@
 // Qeyd: Synthetic indekslərin qiyməti təsadüfi generatorla yaranır, analiz onları proqnozlaşdıra bilmir.
 import WebSocket from 'ws';
 import { indicatorVotes } from './indicators.js';
-import { direction } from './flash.js';
+import { direction } from './bigsignal.js';
 
 const REST = 'https://api.derivws.com/trading/v1/options';
 export const DERIV_SYMBOLS = ['1HZ10V', '1HZ25V', '1HZ50V', '1HZ75V', '1HZ100V'];
@@ -39,7 +39,7 @@ export function derivSignal(frames, now = Date.now()) {
 }
 
 export function createDerivDemo({ token, appId, send, stake = 10, ticks = 5, everyMin = 5, fetchFn = fetch, Socket = WebSocket, timeoutMs = 20000, onChange = () => {} }) {
-  const empty = () => ({ count: 0, wins: 0, losses: 0, total: 0 });
+  const empty = () => ({ count: 0, wins: 0, losses: 0, total: 0, gain: 0, loss: 0 });
   let stats = empty(), history = [], balance = null, status = 'gözləyir', last = null, busy = false, told = null;
 
   const rest = async (path, method = 'GET') => {
@@ -111,7 +111,8 @@ export function createDerivDemo({ token, appId, send, stake = 10, ticks = 5, eve
           done.push(t);
           stats.count++; if (t.pnl > 0) stats.wins++; else stats.losses++;
           stats.total += t.pnl;
-          history = [t, ...history].slice(0, 100);
+          if (t.pnl > 0) stats.gain += t.pnl; else stats.loss += t.pnl;
+          history = [t, ...history].slice(0, 500);
           onChange();
           await sleep(200);
         } catch (e) { status = `${label(symbol)}: ${e.message}`; if (told !== status) await send(`⚠️ Deriv demo: ${status}`); told = status; }
@@ -130,7 +131,7 @@ export function createDerivDemo({ token, appId, send, stake = 10, ticks = 5, eve
   }
 
   const summary = () => `🎯 <b>DERIV DEMO</b>: ${stats.count} · ✅ ${stats.wins} ❌ ${stats.losses} · ${usd(stats.total)} · ${status}`;
-  const data = () => ({ stake, ticks, everyMin, status, balance, stats, history: history.slice(0, 20) });
+  const data = () => ({ stake, ticks, everyMin, status, balance, stats, history: history.slice(0, 50) });
   const dump = () => ({ stats, history });
   const restore = d => { if (d?.stats) { stats = { ...empty(), ...d.stats }; history = d.history || []; } };
   const reset = () => { stats = empty(); history = []; last = null; onChange(); };

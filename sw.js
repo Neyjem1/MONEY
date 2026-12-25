@@ -1,6 +1,6 @@
 // SEYMUR13 PRO — minimal service worker (PWA tələbi üçün)
 // Bu sadəcə app-i "install olunabilən" edir; canlı data hər zaman şəbəkədən (API) gəlir.
-const CACHE_NAME = 'seymur13-shell-v12';
+const CACHE_NAME = 'seymur13-shell-v13';
 const SHELL_FILES = ['./index.html', './manifest.json'];
 
 self.addEventListener('install', (event) => {

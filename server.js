@@ -10,7 +10,7 @@ import WebSocket, { WebSocketServer } from 'ws';
 import { createQuickTest, createPlanner, prevLevels, passesFilter } from './quicktest.js';
 import { createTrader } from './trader.js';
 import { indicatorVotes } from './indicators.js';
-import { createFlash, bigSignal } from './flash.js';
+import { createBigNotifier, bigSignal } from './bigsignal.js';
 import { createDerivDemo } from './derivdemo.js';
 
 const PORT = Number(process.env.PORT || 8787);
@@ -175,7 +175,7 @@ function saveState(){
     quick: quick.dump(),
     planner: planner.dump(),
     trader: trader.dump(),
-    flash: flash.dump(),
+    big: big.dump(),
     deriv: derivDemo.dump()
   };
   if(pgPool){
@@ -196,7 +196,7 @@ async function loadState(){
   quick.restore(d.quick);
   if(d.quick?.v===2) planner.restore(d.planner);
   trader.restore(d.trader);
-  flash.restore(d.flash);
+  big.restore(d.big||d.flash);
   derivDemo.restore(d.deriv);
   if(Array.isArray(d.signals)) state.signals = d.signals.filter(x=>x&&x.id);
   if(Array.isArray(d.tracked)) state.tracked = d.tracked;
@@ -568,10 +568,9 @@ const quick=createQuickTest({getPrice:getTickerPrice,send:sendTelegram,fee:PAPER
 // Treyder rejimi (virtual): yalnız güclü siqnal, stop + 2R hədəf, 1% risk
 const trader=createTrader({send:sendTelegram,fee:PAPER_FEE,slip:PAPER_SLIP,expireH:TRACK_EXPIRE_H,onChange:()=>saveState()});
 
-// Böyük siqnal + 5 saniyəlik virtual ikili ($10). Söndürmək üçün FLASH=false, tezlik: FLASH_EVERY_MIN
-const FLASH=!/^(0|false|off)$/i.test(process.env.FLASH||'true');
+// Böyük siqnal (1H·4H·1D·1W): coin testlərini süzür və dəyişəndə Telegram-a yazır
 const bigOf=(symbol,now)=>bigSignal(getCandles,symbol,now);
-const flash=createFlash({getPrice:getTickerPrice,send:sendTelegram,signalOf:bigOf,everyMin:Number(process.env.FLASH_EVERY_MIN||5),onChange:()=>saveState()});
+const big=createBigNotifier({send:sendTelegram,signalOf:bigOf,onChange:()=>saveState()});
 
 // Deriv DEMO hesabında CALL/PUT. Açar yalnız Railway Variables-da saxlanılır, loga yazılmır.
 const derivDemo=createDerivDemo({token:process.env.DERIV_TOKEN||'',appId:process.env.DERIV_TRADE_APP_ID||'',send:sendTelegram,onChange:()=>saveState()});
@@ -591,7 +590,7 @@ async function scan(){
   try{ trader.resolve(getCandles); }catch(e){ state.lastError='trader: '+e.message; }
   if(QUICK_TEST)planner.run(activeSymbols).then(()=>saveState()).catch(e=>{state.lastError='planner: '+e.message;});
   derivDemo.run().catch(e=>{state.lastError='deriv: '+e.message;});
-  if(FLASH)flash.run(activeSymbols).catch(e=>{state.lastError='flash: '+e.message;});
+  big.run(activeSymbols).catch(e=>{state.lastError='big: '+e.message;});
   for(const symbol of activeSymbols){
     try{
       const r=await fullAnalysis(symbol); if(!r)continue;
@@ -738,11 +737,11 @@ async function handleTelegram(cmd){
     if(!await quick.start(s,side,Number(args[2])||null))return sendTelegram(`${s} üzrə test açılmadı (bəlkə artıq açıqdır).`);
     return;
   }
-  if(name==='/netice')return sendTelegram(quick.summary()+'\n\n'+flash.summary()+'\n'+derivDemo.summary());
+  if(name==='/netice')return sendTelegram(quick.summary()+'\n\n'+derivDemo.summary());
   if(name==='/treyder')return sendTelegram(trader.summary());
   if(name==='/sifirla'){
     if((args[0]||'').toUpperCase()!=='TAM')return sendTelegram('Bütün virtual test və Treyder skorları silinəcək. Təsdiq üçün: /sifirla TAM');
-    quick.reset(); planner.reset(); trader.reset(); flash.reset(); derivDemo.reset();
+    quick.reset(); planner.reset(); trader.reset(); big.reset(); derivDemo.reset();
     return sendTelegram('✅ Virtual test və Treyder hesabı 0-dan başladı.');
   }
   if(name==='/radar'){
@@ -851,7 +850,6 @@ app.get('/api/binary/symbols',async(req,res)=>{ try{ const r=await resolveSymbol
 app.get('/api/radar',(req,res)=>res.json({time:Date.now(),min:MIN_SIGNAL_RADAR,list:radarList()}));
 app.get('/api/quick',(req,res)=>res.json(quick.data()));
 app.get('/api/deriv',(req,res)=>res.json(derivDemo.data()));
-app.get('/api/flash',(req,res)=>res.json(flash.data()));
 app.get('/api/trader',(req,res)=>res.json(trader.data()));
 app.get('/api/stats',(req,res)=>res.json(computeStats()));
 app.get('/api/signals',(req,res)=>{

@@ -260,10 +260,6 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
 
   <!-- ===== İKİLİ OPSİON ===== -->
   <section class="tab" id="tab-ikili">
-    <h2>🎯 Deriv demo <span class="sub">CALL / PUT · $10 · 5 tik</span></h2>
-    <div class="card" id="dvBox"><span class="mut">Yüklənir…</span></div>
-    <h2>⚡ 5 saniyəlik ikili <span class="sub">virtual · $10 · avtomatik</span></h2>
-    <div class="card" id="flBox"><span class="mut">Yüklənir…</span></div>
     <h2>İkili opsion <span class="sub">Deriv · CALL / PUT</span></h2>
     <div class="card">
       <div class="bin-in"><input class="in" id="binQ" placeholder="Cüt yaz: usd cad, eur usd, btc, xau, vol 100" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn gold" id="binGo">SKAN ET</button></div>
@@ -297,7 +293,14 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
     <h2>🎓 Treyder rejimi <span class="sub">virtual $1000</span></h2>
     <div class="card" id="trBox"><span class="mut">Yüklənir…</span></div>
     <div class="note">1% risk · stop + 2 qat hədəf · ən çox 3 mövqe.</div>
-    <h2>Vaxtlı test <span class="sub">virtual pul</span></h2>
+    <h2>🎯 İkili opsion <span class="sub">Deriv demo · $10 · 5 tik</span></h2>
+    <div style="display:flex;gap:8px;margin-bottom:10px">
+      <button class="btn" id="dvA" style="flex:1">📋 Əməliyyatlar</button>
+      <button class="btn" id="dvB" style="flex:1">💰 Qazanc / İtki</button>
+    </div>
+    <div id="dvBody"><div class="card mut">Yüklənir…</div></div>
+    <div class="note">Synthetic indekslər təsadüfi generatorla yaranır. Yalnız demo hesab.</div>
+    <h2>Vaxtlı test <span class="sub">coinlər · virtual pul</span></h2>
     <div style="display:flex;gap:6px;margin-bottom:8px" id="qHolds">
       <button class="btn" data-m="5" style="flex:1">5 dəq</button>
       <button class="btn" data-m="15" style="flex:1">15 dəq</button>
@@ -317,7 +320,7 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
     </div>
     <div id="qMoney" style="display:none"></div>
     <h2>Müqayisə</h2><div class="card" id="qCmp"></div>
-    <div class="note">Hər müddətin öz analizi var (5 dəq: 5m+15m · 15 dəq: 15m+1H · 1 saat: 1H+4H · 4 saat: 4H+1D). 23 indikator səs verir (trend, momentum, həcm, səviyyə); uzanmış qiymət və yan bazarda açılmır. ⭐ Filtrli: yalnız güclü siqnallar. 🎯 İkili: virtual CALL/PUT, $100 stavka, 80% ödəniş (başa-baş üçün 55.6% uğur lazımdır).</div>
+    <div class="note">Hər müddətin öz analizi var (5 dəq: 5m+15m · 15 dəq: 15m+1H · 1 saat: 1H+4H · 4 saat: 4H+1D). 23 indikator səs verir (trend, momentum, həcm, səviyyə); uzanmış qiymət və yan bazarda açılmır. ⭐ Filtrli: yalnız güclü siqnallar.</div>
   </section>
 
   <!-- ===== MÖVQELƏR ===== -->
@@ -428,8 +431,8 @@ function setTab(t){
   if(t==='movqe') loadPositions();
   if(t==='radar') requestAnimationFrame(loop);
   if(t==='stat') renderStats();
-  if(t==='quick') loadQuick();
-  if(t==='ikili'){ binInit(); loadFlash(); loadDeriv(); }
+  if(t==='quick'){ loadQuick(); loadDeriv(); }
+  if(t==='ikili') binInit();
   if(t!=='ikili') binLiveStop();
 }
 setInterval(()=>{ $('clock').textContent=new Date().toLocaleTimeString('az-AZ'); },1000);
@@ -456,28 +459,25 @@ function renderTrader(d){
     d.open.map(p=>r(`⏱ ${esc(short(p.symbol))} ${esc(p.side)}`,`stop ${fp(p.sl)} · hədəf ${fp(p.tp)}`)).join('')+
     d.history.slice(0,10).map(t=>r(`${t.pnl>0?'✅':'❌'} ${esc(short(t.symbol))} ${esc(t.side)} · ${esc(t.reason)}`,`<span class="${tone(t.pnl)}">${money(t.pnl)}</span>`)).join('');
 }
+let dvMoney=false, dvData=null;
 async function loadDeriv(){
-  try{
-    const d=await api('/api/deriv'), s=d.stats, r=(n,v)=>`<div class="srow"><span>${n}</span><b>${v}</b></div>`;
-    $('dvBox').innerHTML=r('Vəziyyət',esc(d.status))+(d.balance!=null?r('💼 Demo balans',`$${Number(d.balance).toFixed(2)}`):'')+
-      r('Əməliyyat',`${s.count} · ✅${s.wins} ❌${s.losses} <span class="${tone(s.total)}">${money(s.total)}</span>`)+
-      d.history.map(t=>r(`${t.pnl>0?'✅':'❌'} V${esc(t.symbol.replace('1HZ','').replace('V',''))} ${esc(t.type)}`,`<span class="${tone(t.pnl)}">${money(t.pnl)}</span>`)).join('')+
-      `<div class="mut" style="font-size:11.5px;margin-top:6px">Synthetic indekslər təsadüfi generatorla yaranır, nəticə təsadüfə bağlıdır. Yalnız demo hesab.</div>`;
-  }catch(e){ $('dvBox').innerHTML='<span class="mut">Məlumat alınmadı</span>'; }
+  try{ renderDeriv(await api('/api/deriv')); }catch(e){ $('dvBody').innerHTML='<div class="card mut">Məlumat alınmadı</div>'; }
 }
-async function loadFlash(){
-  try{ renderFlash(await api('/api/flash')); }catch(e){ $('flBox').innerHTML='<span class="mut">Məlumat alınmadı</span>'; }
+function renderDeriv(d){
+  dvData=d;
+  const s=d.stats, r=(n,v)=>`<div class="srow"><span>${n}</span><b>${v}</b></div>`;
+  $('dvA').style.opacity=dvMoney?.5:1; $('dvB').style.opacity=dvMoney?1:.5;
+  const head=`<div class="card">${r('Vəziyyət',esc(d.status))}${d.balance!=null?r('💼 Demo balans',`$${Number(d.balance).toFixed(2)}`):''}</div>`;
+  const tiles=dvMoney
+    ?tile('Qazandığımız',money(s.gain||0),'up','müsbət əməliyyatlardan')+tile('İtirdiyimiz',money(s.loss||0),'down','zərərli əməliyyatlardan')
+    :tile('Cəmi əməliyyat',s.count,'',s.count?Math.round(s.wins/s.count*100)+'% uğur':'–')+tile('Müsbət / Zərər',`${s.wins} / ${s.losses}`,'','ədəd');
+  const body=dvMoney
+    ?`<div class="card" style="margin-top:10px;text-align:center">Xalis nəticə: <b class="${tone(s.total)}" style="font-size:22px">${money(s.total)}</b></div>`
+    :`<div class="card" style="margin-top:10px">${d.history.length?d.history.map(t=>r(`${t.pnl>0?'✅':'❌'} V${esc(t.symbol.replace('1HZ','').replace('V',''))} ${esc(t.type)} <span class="mut">${new Date(t.t).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku'})}</span>`,`<span class="${tone(t.pnl)}">${money(t.pnl)}</span>`)).join(''):'<span class="mut">Hələ əməliyyat yoxdur</span>'}</div>`;
+  $('dvBody').innerHTML=head+`<div class="tiles" style="margin-top:10px">${tiles}</div>`+body;
 }
-function renderFlash(d){
-  const r=(n,v)=>`<div class="srow"><span>${n}</span><b>${v}</b></div>`, s=d.stats;
-  const sig=Object.entries(d.signals).filter(([,x])=>x.side!=='WAIT');
-  $('flBox').innerHTML=r('💼 Balans',`$${d.balance.toFixed(2)} <span class="${tone(s.total)}">${money(s.total)}</span>`)+
-    r('Əməliyyat',`${s.count} · ✅${s.wins} ❌${s.losses} ➖${s.ties}`)+
-    r('Böyük siqnal',sig.length?sig.map(([k,x])=>`${esc(short(k))} ${x.side==='LONG'?'CALL':'PUT'}`).join(', '):'hələ yoxdur')+
-    d.history.slice(0,15).map(t=>r(`${t.pnl>0?'✅':t.pnl<0?'❌':'➖'} ${esc(short(t.symbol))} ${t.side==='LONG'?'CALL':'PUT'} <span class="mut">${new Date(t.t).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku'})}</span>`,`<span class="${tone(t.pnl)}">${money(t.pnl)}</span>`)).join('')+
-    `<div class="mut" style="font-size:11.5px;margin-top:6px">1 saat · 4 saat · 1 gün · 1 həftə şamları · 23 indikator · hər ${d.everyMin} dəqiqədən bir · ödəniş ${d.payout*100}%</div>`;
-}
-setInterval(()=>{ if(activeTab==='ikili'){ loadFlash(); loadDeriv(); } },10000);
+$('dvA').onclick=()=>{ dvMoney=false; if(dvData) renderDeriv(dvData); };
+$('dvB').onclick=()=>{ dvMoney=true; if(dvData) renderDeriv(dvData); };
 let qMin=5, qData=null;
 function markHold(){ document.querySelectorAll('#qHolds button').forEach(b=>b.style.opacity=+b.dataset.m===qMin?1:.5); }
 document.querySelectorAll('#qHolds button').forEach(b=>b.onclick=()=>{ qMin=+b.dataset.m; markHold(); if(qData) renderQuick(qData); });
@@ -496,7 +496,7 @@ function renderQuick(d){
   $('qAcc').innerHTML=L.map(l=>{ const net=A?A.total[l]||0:0; return `<div class="srow"><span>💼 Balans ${l}x</span><b>$${(base+net).toFixed(2)} <span class="${tone(net)}">${money(net)}</span></b></div>`; }).join('')+
     `<div class="mut" style="font-size:11.5px;margin-top:6px">$${base} balans · hər mövqe $${d.margin} · eyni anda ən çox ${Math.floor(base/d.margin)} mövqe · ${A?A.count:0} əməliyyat bağlanıb</div>`;
   const row=(n,s,bin)=>`<div class="srow"><span>${n}</span><b>${s?`${s.count} · ✅${s.wins} ❌${s.losses} · `+(bin?`<span class="${tone(s.total)}">${money(s.total)}</span>`:L.map(l=>`${l}x <span class="${tone(s.total[l])}">${money(s.total[l])}</span>`).join(' ')):'–'}</b></div>`;
-  $('qCmp').innerHTML=row('Hamısı',S)+row('⭐ Filtrli',E['filtr|'+qMin])+row('LONG',E['LONG|'+qMin])+row('SHORT',E['SHORT|'+qMin])+row('🎯 İkili',E['ikili|'+qMin],true)+row('🎯 İkili ⭐',E['ikiliF|'+qMin],true);
+  $('qCmp').innerHTML=row('Hamısı',S)+row('⭐ Filtrli',E['filtr|'+qMin])+row('LONG',E['LONG|'+qMin])+row('SHORT',E['SHORT|'+qMin]);
   $('qOpen').innerHTML=O.length?O.map(o=>`<div>⏱ <b>${esc(short(o.symbol))}</b> ${esc(o.side)} <span class="mut">bağlanır: ${new Date(o.closeAt).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku'})}</span></div>`).join(''):'<span class="mut">Açıq test yoxdur</span>';
   $('qRows').innerHTML=H.length?H.map(t=>`<div class="card" style="margin-bottom:8px">
       <div style="display:flex;justify-content:space-between"><b>${sum(t)>0?'✅':'❌'} ${esc(short(t.symbol))} ${esc(t.side)}</b><span class="mut">${new Date(t.t).toLocaleString('az-AZ',{timeZone:'Asia/Baku'})}</span></div>
@@ -508,7 +508,7 @@ function renderQuick(d){
     <div class="card" style="margin-top:10px;text-align:center">Xalis nəticə: <b class="${tone(c.n)}" style="font-size:22px">${money(c.n)}</b></div>`;
   $('qMoney').innerHTML=block('Ümumi ('+L.map(l=>l+'x').join(' + ')+')',calc(L))+L.map(l=>block(l+'x · $'+d.margin+' marja',calc([l]))).join('');
 }
-setInterval(()=>{ if(activeTab==='quick') loadQuick(); },10000);
+setInterval(()=>{ if(activeTab==='quick'){ loadQuick(); loadDeriv(); } },10000);
 
 /* ---------- data loading ---------- */
 async function loadAll(){

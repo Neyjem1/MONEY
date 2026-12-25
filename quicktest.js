@@ -14,8 +14,6 @@ export function prevLevels(daily, now = Date.now()) {
   return { dayClose: day.c, dayHigh: day.h, dayLow: day.l, monthClose: prevMonth.c };
 }
 
-// İkili opsion (virtual): istiqamət düz çıxsa stavka × ödəniş, səhv çıxsa bütün stavka itir
-export const binaryPnl = (move, stake, payout) => (move > 0 ? stake * payout : move < 0 ? -stake : 0);
 
 // Filtr: hər müddət üçün iki zaman dilimi eyni istiqaməti göstərməli və gözlənilən hərəkət komissiyadan 3 dəfə böyük olmalıdır
 const FRAMES = { 5: ['5m', '15m'], 15: ['15m', '1H'], 60: ['1H', '4H'], 240: ['4H', '1D'] };
@@ -98,7 +96,7 @@ export function createPlanner({ analyzeFrame, levelsOf, start, holds = HOLDS, to
   return { run, dump, restore, reset };
 }
 
-export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], holds = HOLDS, fee = 0.0005, slip = 0.0003, payout = 0.8, stake = 100, account = 1000, gapMs = 1100, lateMs = 60000, onChange = () => {} }) {
+export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], holds = HOLDS, fee = 0.0005, slip = 0.0003, account = 1000, gapMs = 1100, lateMs = 60000, onChange = () => {} }) {
   const open = new Map(); // "simvol|dəqiqə" -> açıq test
   const empty = () => ({ count: 0, wins: 0, losses: 0, total: Object.fromEntries(levs.map(l => [l, 0])) });
   const stats = Object.fromEntries(holds.map(m => [m, empty()])); // hər müddətin ayrıca skoru
@@ -109,12 +107,6 @@ export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], h
     s.count++;
     if (sum > 0) s.wins++; else s.losses++;
     for (const l of levs) s.total[l] += pnls[l];
-  };
-  const bumpBin = (key, pnl) => {
-    const s = (extra[key] ||= { count: 0, wins: 0, losses: 0, total: 0 });
-    s.count++;
-    if (pnl > 0) s.wins++; else if (pnl < 0) s.losses++;
-    s.total += pnl;
   };
   const usd = x => (x >= 0 ? '+' : '−') + '$' + Math.abs(x).toFixed(2);
 
@@ -210,13 +202,10 @@ export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], h
     bump(`${p.side}|${p.min}`, sum, pnls);
     if (p.acc) bump(`acc|${p.min}`, sum, pnls);
     if (p.filtered) bump(`filtr|${p.min}`, sum, pnls);
-    const bin = +binaryPnl(move, stake, payout).toFixed(2);
-    bumpBin(`ikili|${p.min}`, bin);
-    if (p.filtered) bumpBin(`ikiliF|${p.min}`, bin);
-    history.unshift({ bin, filtered: !!p.filtered, symbol: p.symbol, side: p.side, min: p.min, entry: p.entry, exit, move: +(move * 100).toFixed(3), pnl: pnls, t: Date.now() });
+    history.unshift({ filtered: !!p.filtered, symbol: p.symbol, side: p.side, min: p.min, entry: p.entry, exit, move: +(move * 100).toFixed(3), pnl: pnls, t: Date.now() });
     history = history.slice(0, 2000);
     onChange();
-    say(`🏁 <b>BAĞLANDI · ${holdLabel(p.min)}</b>${p.filtered ? ' ⭐' : ''}\n${p.side} ${p.symbol}  (${(move * 100).toFixed(2)}%)\n${lines.join(' · ')} · 🎯 ${p.side === 'LONG' ? 'CALL' : 'PUT'} <b>${usd(bin)}</b>`);
+    say(`🏁 <b>BAĞLANDI · ${holdLabel(p.min)}</b>${p.filtered ? ' ⭐' : ''}\n${p.side} ${p.symbol}  (${(move * 100).toFixed(2)}%)\n${lines.join(' · ')}`);
   }
 
   function line(m) {
@@ -225,9 +214,8 @@ export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], h
   }
 
   const short = (name, s) => s ? `${name}: ${s.count} test · ✅ ${s.wins} ❌ ${s.losses} · ` + levs.map(l => `${l}x ${usd(s.total[l])}`).join(' · ') : `${name}: hələ yoxdur`;
-  const binLine = (name, s) => s ? `${name}: ${s.count} test · ✅ ${s.wins} ❌ ${s.losses} · ${usd(s.total)}` : `${name}: hələ yoxdur`;
   const accLine = m => `💼 <b>$${account} balans</b>: ` + levs.map(l => `${l}x $${balance(m, l).toFixed(2)}`).join(' · ') + ` (${extra[`acc|${m}`]?.count || 0} əməliyyat)`;
-  const summary = () => holds.map(m => [line(m), accLine(m), short('⭐ Filtrli', extra[`filtr|${m}`]), short('LONG', extra[`LONG|${m}`]), short('SHORT', extra[`SHORT|${m}`]), binLine('🎯 İkili', extra[`ikili|${m}`]), binLine('🎯 İkili ⭐', extra[`ikiliF|${m}`])].join('\n')).join('\n\n');
+  const summary = () => holds.map(m => [line(m), accLine(m), short('⭐ Filtrli', extra[`filtr|${m}`]), short('LONG', extra[`LONG|${m}`]), short('SHORT', extra[`SHORT|${m}`])].join('\n')).join('\n\n');
 
   const dump = () => ({ v: 2, stats, extra, history, open: [...open.values()].filter(p => p.entry) });
 
@@ -235,6 +223,7 @@ export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], h
     if (!d || d.v !== 2 || !Array.isArray(d.history)) return; // köhnə sistemin skorları götürülmür: 0-dan
     history = d.history.map(h => ({ ...h, min: h.min || 5 }));
     Object.assign(extra, d.extra || {});
+    for (const k of Object.keys(extra)) if (k.startsWith('ikili')) delete extra[k];
     for (const m of holds) {
       const s = d.stats?.[m];
       if (s) stats[m] = { ...empty(), ...s };
@@ -252,7 +241,7 @@ export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], h
   }
 
   const data = () => ({
-    margin, levs, payout, stake, account,
+    margin, levs, account,
     holds: holds.map(m => ({ min: m, label: holdLabel(m), ...stats[m] })),
     open: [...open.values()],
     extra,

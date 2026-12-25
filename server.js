@@ -7,7 +7,7 @@ import { fileURLToPath } from 'url';
 import { binaryScan, binaryWatch, binaryMessage, resolveSymbol, normTf } from './binary.js';
 import { clamp, rsi, atr, macroTrend, expectedRange, adx, analyze, directionalLevels, radarFromFrames } from './engine.js';
 import WebSocket, { WebSocketServer } from 'ws';
-import { createQuickTest, createPlanner, prevLevels, passesFilter } from './quicktest.js';
+import { createQuickTest, createPlanner, prevLevels } from './quicktest.js';
 import { frame30 } from './coinradar.js';
 import { councilVote } from './council.js';
 import { createTrader } from './trader.js';
@@ -54,7 +54,7 @@ function resolveLeverage(symbol, confidence, atrPct){
 const RISK_PER_TRADE = Number(process.env.RISK_PER_TRADE || 0.01);
 const MAX_OPEN_POSITIONS = Number(process.env.MAX_OPEN_POSITIONS || 3);
 const MIN_CONFIDENCE = Number(process.env.MIN_CONFIDENCE || 80); // auto-trade üçün minimum radar skoru
-const MIN_SIGNAL_RADAR = Number(process.env.MIN_SIGNAL_RADAR || 72); // siqnal göndərmək üçün minimum radar skoru
+const MIN_SIGNAL_RADAR = Number(process.env.MIN_SIGNAL_RADAR || 50); // siqnal göndərmək üçün minimum radar skoru
 const LOSS_LOCKOUT_MIN = Number(process.env.LOSS_LOCKOUT_MIN || 120); // stopdan sonra eyni coində fasilə
 const TRACK_EXPIRE_H = Number(process.env.TRACK_EXPIRE_H || 24);
 // Paper trading (virtual hesab) — real pul riski olmadan strategiyanın komissiya+slippage ilə real nəticəsi
@@ -342,6 +342,12 @@ function computePaper(){
   return {enabled:PAPER_ENABLED,start:PAPER_START,equity:+eq.toFixed(2),pnl:+(eq-PAPER_START).toFixed(2),pnlPct:+((eq-PAPER_START)/PAPER_START*100).toFixed(2),
     trades:P.length,open:state.tracked.filter(t=>t.status==='open'&&t.paper).length,fees:+P.reduce((s,t)=>s+(t.paper.fees||0),0).toFixed(2),
     maxDrawdownPct:+dd.toFixed(2),riskPct:PAPER_RISK*100,curve:curve.slice(-200)};
+}
+// Bütün nəticələri 0-dan başlat (siqnal statistikası, paper hesab, virtual testlər, Treyder, ikili demo skoru)
+function resetResults(){
+  state.signals=[]; state.tracked=[]; state.lastSignalAt.clear();
+  quick.reset(); planner.reset(); trader.reset(); big.reset(); derivDemo.reset();
+  saveState();
 }
 function computeStats(){
   const T=state.tracked, closed=T.filter(t=>t.status==='closed');
@@ -640,7 +646,7 @@ async function scan(){
       state.lastSignalAt.set(symbol,now);
       await sendTelegram(signalMessage(r),{reply_markup:signalKeyboard(r,id)});
       saveState();
-      if(passesFilter(r,r.signal,60))trader.tryOpen(symbol,r);
+      trader.tryOpen(symbol,r);   // Treyder göndərilən hər siqnalı götürür (ən çox 3 mövqe)
       if(r.confidence>=MIN_CONFIDENCE&&AUTO_TRADE&&TRADING_ENABLED){
         try{const openPos=await getOpenPositions();if(openPos.length<MAX_OPEN_POSITIONS)await executeTrade(symbol,r);}
         catch(e){state.lastError='auto-trade: '+e.message;await sendTelegram(`⚠️ Auto-trade icra olunmadı (${prettySymbol(symbol)}): ${e.message}`);}
@@ -763,9 +769,9 @@ async function handleTelegram(cmd){
   if(name==='/netice')return sendTelegram(quick.summary()+'\n\n'+derivDemo.summary());
   if(name==='/treyder')return sendTelegram(trader.summary());
   if(name==='/sifirla'){
-    if((args[0]||'').toUpperCase()!=='TAM')return sendTelegram('Bütün virtual test və Treyder skorları silinəcək. Təsdiq üçün: /sifirla TAM');
-    quick.reset(); planner.reset(); trader.reset(); big.reset(); derivDemo.reset();
-    return sendTelegram('✅ Virtual test və Treyder hesabı 0-dan başladı.');
+    if((args[0]||'').toUpperCase()!=='TAM')return sendTelegram('Bütün nəticələr (siqnallar, testlər, Treyder) silinəcək. Təsdiq üçün: /sifirla TAM');
+    resetResults();
+    return sendTelegram('✅ Bütün nəticələr 0-dan başladı.');
   }
   if(name==='/radar'){
     const L=radarList().slice(0,6); if(!L.length) return sendTelegram('Radar hələ boşdur.');
@@ -840,6 +846,7 @@ app.get('/api/candles/:symbol/:tf',(req,res)=>{
   const symbol=req.params.symbol.toUpperCase(), tf=req.params.tf;
   res.json(getCandles(symbol,tf));
 });
+app.post('/api/reset',requireAdmin,(req,res)=>{resetResults();res.json({ok:true});});
 app.post('/api/scanner',requireAdmin,(req,res)=>{state.scannerEnabled=!!req.body.enabled;res.json(publicState());});
 app.post('/api/trade',requireAdmin,async(req,res)=>{try{const{symbol,side}=req.body;if(!symbol||!['LONG','SHORT'].includes(side))return res.status(400).json({error:'symbol and side (LONG|SHORT) required'});if(!activeSymbols.includes(symbol))return res.status(400).json({error:'unknown symbol'});const r=await fullAnalysis(symbol);if(!r||r.signal!==side)return res.status(400).json({error:'Signal does not confirm requested side'});if(!TRADING_ENABLED)return res.status(403).json({error:'TRADING_ENABLED=false'});const out=await executeTrade(symbol,r);res.json({ok:true,out});}catch(e){res.status(400).json({error:e.message});}});
 app.get('/api/balance',requireAdmin,async(req,res)=>{try{res.json(await getBalance());}catch(e){res.status(400).json({error:e.message});}});

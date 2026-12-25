@@ -224,7 +224,7 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
   <!-- ===== RADAR ===== -->
   <section class="tab active" id="tab-radar">
     <div class="tiles">
-      <div class="tile"><div class="k">Aktiv siqnal</div><div class="v gold" id="tSig">–</div><div class="s" id="tSigS">radar ≥ 72 + bütün qapılar</div></div>
+      <div class="tile"><div class="k">Aktiv siqnal</div><div class="v gold" id="tSig">–</div><div class="s" id="tSigS">radar ≥ 50 + bütün qapılar</div></div>
       <div class="tile"><div class="k">Radar zonasında</div><div class="v" id="tWatch" style="color:var(--gold)">–</div><div class="s">siqnala yaxınlaşanlar</div></div>
       <div class="tile"><div class="k">Bazar meyli</div><div class="v" id="tBias">–</div><div class="s" id="tBiasS">&nbsp;</div></div>
       <div class="tile"><div class="k">Ən güclü</div><div class="v" id="tTop" style="font-size:20px;padding-top:4px">–</div><div class="s" id="tTopS">&nbsp;</div></div>
@@ -326,6 +326,7 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
     </div>
     <div id="qMoney" style="display:none"></div>
     <h2>Müqayisə</h2><div class="card" id="qCmp"></div>
+    <div style="display:flex;margin-top:14px"><button class="btn" id="resetBtn" style="flex:1">♻ Nəticələri sıfırla</button></div>
     <div class="note">Analiz bütün müddətlərdə eynidir: 30 dəq · 1 saat · 4 saat · 7 gün şamları, 23 indikator. Müddət yalnız testin bağlanma vaxtıdır. Uzanmış qiymət və yan bazarda açılmır. ⭐ Filtrli: yalnız güclü siqnallar.</div>
   </section>
 
@@ -787,6 +788,11 @@ function renderSettings(){
 $('scanSw').onclick=async()=>{
   if(!getKey()) return toast('Əvvəlcə admin açarını daxil et');
   try{ SRV=await api('/api/scanner',{method:'POST',headers:{'content-type':'application/json',...authH()},body:JSON.stringify({enabled:!SRV?.scannerEnabled})}); renderSettings(); toast(SRV.scannerEnabled?'Skaner işə düşdü':'Skaner dayandırıldı'); }catch(e){ toast(e.message); }
+};
+$('resetBtn').onclick=async()=>{
+  if(!getKey()) return toast('Admin açarı lazımdır. Yoxsa Telegram-da: /sifirla TAM');
+  if(!confirm('Bütün nəticələr (siqnallar, testlər, Treyder) silinəcək. Geri qaytarmaq olmur. Davam edilsin?')) return;
+  try{ await api('/api/reset',{method:'POST',headers:authH()}); toast('Nəticələr sıfırlandı'); setTimeout(()=>location.reload(),800); }catch(e){ toast(e.message); }
 };
 $('keySave').onclick=()=>{ const v=$('keyIn').value.trim(); v?LS.set('s13_key',v):LS.del('s13_key'); toast(v?'Açar yadda saxlandı':'Açar silindi'); loadPositions(); if(sheetSym) fillSheet(); };
 $('keyClr').onclick=()=>{ LS.del('s13_key'); $('keyIn').value=''; toast('Açar silindi'); if(sheetSym) fillSheet(); };

@@ -7,7 +7,8 @@ import { fileURLToPath } from 'url';
 import { binaryScan, binaryWatch, binaryMessage, resolveSymbol, normTf } from './binary.js';
 import { clamp, rsi, atr, macroTrend, expectedRange, adx, analyze, directionalLevels, radarFromFrames } from './engine.js';
 import WebSocket, { WebSocketServer } from 'ws';
-import { createQuickTest, prevLevels } from './quicktest.js';
+import { createQuickTest, createPlanner, prevLevels, passesFilter } from './quicktest.js';
+import { createTrader } from './trader.js';
 
 const PORT = Number(process.env.PORT || 8787);
 const OKX_BASE = 'https://www.okx.com';
@@ -167,7 +168,9 @@ function saveState(){
     dayStartAt: state.dayStartAt, tradingHalted: state.tradingHalted,
     haltReason: state.haltReason, lastSignalAt: [...state.lastSignalAt.entries()],
     lastReportedConfidence: [...state.lastReportedConfidence.entries()],
-    quick: quick.dump()
+    quick: quick.dump(),
+    planner: planner.dump(),
+    trader: trader.dump()
   };
   if(pgPool){
     pgPool.query(`INSERT INTO siqnal_state(id,data,updated_at) VALUES(1,$1,now()) ON CONFLICT(id) DO UPDATE SET data=$1, updated_at=now()`,[dump]).catch(()=>{});
@@ -185,6 +188,8 @@ async function loadState(){
   }
   if(!d) return;
   quick.restore(d.quick);
+  if(d.quick?.v===2) planner.restore(d.planner);
+  trader.restore(d.trader);
   if(Array.isArray(d.signals)) state.signals = d.signals.filter(x=>x&&x.id);
   if(Array.isArray(d.tracked)) state.tracked = d.tracked;
   if(Array.isArray(d.muted)) state.muted = new Map(d.muted);
@@ -552,10 +557,22 @@ async function executeTrade(symbol,r){
 const QUICK_TEST=!/^(0|false|off)$/i.test(process.env.QUICK_TEST||'true');
 const quick=createQuickTest({getPrice:getTickerPrice,send:sendTelegram,fee:PAPER_FEE,slip:PAPER_SLIP,onChange:()=>saveState()});
 
+// Treyder rejimi (virtual): yalnız güclü siqnal, stop + 2R hədəf, 1% risk
+const trader=createTrader({send:sendTelegram,fee:PAPER_FEE,slip:PAPER_SLIP,expireH:TRACK_EXPIRE_H,onChange:()=>saveState()});
+
+// Test sistemi: hər müddətin öz analizi, öz açılışı, öz bağlanışı
+const planner=createPlanner({
+  analyzeFrame:(symbol,tf,now)=>{const ms={'5m':3e5,'15m':9e5,'1H':36e5,'4H':144e5,'1D':864e5}[tf];return analyze(getCandles(symbol,tf).filter(c=>c.t+ms<=now));},
+  levelsOf:symbol=>prevLevels(getCandles(symbol,MACRO_TF)),
+  start:(...a)=>quick.start(...a),cost:2*(PAPER_FEE+PAPER_SLIP),onError:e=>{state.lastError='planner: '+e.message;}
+});
+
 async function scan(){
   if(!state.scannerEnabled)return;
   if(TRADING_ENABLED) await checkDailyLossLimit();
   try{ resolveTracked(); }catch(e){ state.lastError='resolveTracked: '+e.message; }
+  try{ trader.resolve(getCandles); }catch(e){ state.lastError='trader: '+e.message; }
+  if(QUICK_TEST)planner.run(activeSymbols).then(()=>saveState()).catch(e=>{state.lastError='planner: '+e.message;});
   for(const symbol of activeSymbols){
     try{
       const r=await fullAnalysis(symbol); if(!r)continue;
@@ -582,7 +599,7 @@ async function scan(){
       state.lastSignalAt.set(symbol,now);
       await sendTelegram(signalMessage(r),{reply_markup:signalKeyboard(r,id)});
       saveState();
-      if(QUICK_TEST)quick.start(symbol,r.signal,r).catch(e=>{state.lastError='quicktest: '+e.message;});
+      if(passesFilter(r,r.signal,60))trader.tryOpen(symbol,r);
       if(r.confidence>=MIN_CONFIDENCE&&AUTO_TRADE&&TRADING_ENABLED){
         try{const openPos=await getOpenPositions();if(openPos.length<MAX_OPEN_POSITIONS)await executeTrade(symbol,r);}
         catch(e){state.lastError='auto-trade: '+e.message;await sendTelegram(`⚠️ Auto-trade icra olunmadı (${prettySymbol(symbol)}): ${e.message}`);}
@@ -699,10 +716,16 @@ async function handleTelegram(cmd){
     let s=(args[0]||'BTC').toUpperCase(); if(!s.includes('-'))s+='-USDT-SWAP';
     const side=(args[1]||'LONG').toUpperCase();
     if(!activeSymbols.includes(s)||!['LONG','SHORT'].includes(side))return sendTelegram('İstifadə: /test BTC LONG  (və ya SHORT)');
-    if(!await quick.start(s,side,state.lastAnalysis.get(s)))return sendTelegram(`${s} üzrə test açılmadı (bəlkə artıq açıqdır).`);
+    if(!await quick.start(s,side,Number(args[2])||null))return sendTelegram(`${s} üzrə test açılmadı (bəlkə artıq açıqdır).`);
     return;
   }
   if(name==='/netice')return sendTelegram(quick.summary());
+  if(name==='/treyder')return sendTelegram(trader.summary());
+  if(name==='/sifirla'){
+    if((args[0]||'').toUpperCase()!=='TAM')return sendTelegram('Bütün virtual test və Treyder skorları silinəcək. Təsdiq üçün: /sifirla TAM');
+    quick.reset(); planner.reset(); trader.reset();
+    return sendTelegram('✅ Virtual test və Treyder hesabı 0-dan başladı.');
+  }
   if(name==='/radar'){
     const L=radarList().slice(0,6); if(!L.length) return sendTelegram('Radar hələ boşdur.');
     return sendTelegram([LN,'📡 <b>RADAR — ən güclü 6</b>',LN,...L.map(x=>`${x.signal!=='WAIT'?(x.dir==='LONG'?'🟢':'🔴'):(x.watch?'🎯':'⚪')} <b>${prettySymbol(x.symbol)}</b>  ${x.confidence}  ${pctBar(x.confidence,8)}  ${x.radar.aligned}/${x.radar.total}${x.dir?'  '+x.dir:''}`),LN].join('\n'));
@@ -808,6 +831,7 @@ app.get('/api/binary/watch',async(req,res)=>{
 app.get('/api/binary/symbols',async(req,res)=>{ try{ const r=await resolveSymbol(String(req.query.q||'').slice(0,40)); res.json({best:r.best,alternatives:r.alternatives}); }catch(e){ res.status(400).json({error:e.message}); } });
 app.get('/api/radar',(req,res)=>res.json({time:Date.now(),min:MIN_SIGNAL_RADAR,list:radarList()}));
 app.get('/api/quick',(req,res)=>res.json(quick.data()));
+app.get('/api/trader',(req,res)=>res.json(trader.data()));
 app.get('/api/stats',(req,res)=>res.json(computeStats()));
 app.get('/api/signals',(req,res)=>{
   const byId=new Map(state.tracked.map(t=>[t.id,t]));

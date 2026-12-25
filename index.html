@@ -290,6 +290,9 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
 
   <!-- ===== 5 DƏQİQƏLİK TEST ===== -->
   <section class="tab" id="tab-quick">
+    <h2>🎓 Treyder rejimi <span class="sub">virtual $1000</span></h2>
+    <div class="card" id="trBox"><span class="mut">Yüklənir…</span></div>
+    <div class="note">1% risk · stop + 2 qat hədəf · ən çox 3 mövqe.</div>
     <h2>Vaxtlı test <span class="sub">virtual pul</span></h2>
     <div style="display:flex;gap:6px;margin-bottom:8px" id="qHolds">
       <button class="btn" data-m="5" style="flex:1">5 dəq</button>
@@ -309,7 +312,7 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
     </div>
     <div id="qMoney" style="display:none"></div>
     <h2>Müqayisə</h2><div class="card" id="qCmp"></div>
-    <div class="note">⭐ Filtrli: yalnız güclü siqnallar. 🎯 İkili: virtual CALL/PUT, $100 stavka, 80% ödəniş (başa-baş üçün 55.6% uğur lazımdır).</div>
+    <div class="note">Hər müddətin öz analizi var (5 dəq: 5m+15m · 15 dəq: 15m+1H · 1 saat: 1H+4H · 4 saat: 4H+1D). ⭐ Filtrli: yalnız güclü siqnallar. 🎯 İkili: virtual CALL/PUT, $100 stavka, 80% ödəniş (başa-baş üçün 55.6% uğur lazımdır).</div>
   </section>
 
   <!-- ===== MÖVQELƏR ===== -->
@@ -436,8 +439,17 @@ function quickView(money_){
 }
 $('qA').onclick=()=>quickView(false); $('qB').onclick=()=>quickView(true); quickView(false);
 async function loadQuick(){
+  api('/api/trader').then(renderTrader).catch(()=>{ $('trBox').innerHTML='<span class="mut">Məlumat alınmadı</span>'; });
   try{ renderQuick(await api('/api/quick')); $('qErr').textContent=''; }
   catch(e){ $('qErr').textContent='Məlumat alınmadı: '+e.message; }
+}
+function renderTrader(d){
+  const r=(n,v)=>`<div class="srow"><span>${n}</span><b>${v}</b></div>`, net=d.equity-d.start;
+  $('trBox').innerHTML=r('Hesab',`$${d.equity.toFixed(2)} <span class="${tone(net)}">${money(net)}</span>`)+
+    r('Əməliyyat',`${d.stats.count} · ✅${d.stats.wins} ❌${d.stats.losses}`)+
+    r('Bu gün',`${money(d.today.pnl)} · stop ${d.today.stops}`)+
+    d.open.map(p=>r(`⏱ ${esc(short(p.symbol))} ${esc(p.side)}`,`stop ${fp(p.sl)} · hədəf ${fp(p.tp)}`)).join('')+
+    d.history.slice(0,10).map(t=>r(`${t.pnl>0?'✅':'❌'} ${esc(short(t.symbol))} ${esc(t.side)} · ${esc(t.reason)}`,`<span class="${tone(t.pnl)}">${money(t.pnl)}</span>`)).join('');
 }
 let qMin=5, qData=null;
 function markHold(){ document.querySelectorAll('#qHolds button').forEach(b=>b.style.opacity=+b.dataset.m===qMin?1:.5); }
@@ -460,7 +472,7 @@ function renderQuick(d){
       <div style="display:flex;justify-content:space-between"><b>${sum(t)>0?'✅':'❌'} ${esc(short(t.symbol))} ${esc(t.side)}</b><span class="mut">${new Date(t.t).toLocaleString('az-AZ',{timeZone:'Asia/Baku'})}</span></div>
       <div class="mono mut" style="font-size:12px;margin:6px 0">${fp(t.entry)} → ${fp(t.exit)} · hərəkət ${t.move}%</div>
       <div style="display:flex;gap:16px">${L.map(l=>`<span>${l}x <b class="${tone(t.pnl[l])}">${money(t.pnl[l])}</b></span>`).join('')}</div></div>`).join('')
-    :'<div class="card mut">Hələ bağlanmış test yoxdur. Telegrama /test BTC LONG yaz.</div>';
+    :'<div class="card mut">Hələ bağlanmış test yoxdur. Yeni şam bağlananda bot özü açacaq.</div>';
   const calc=ls=>{ let g=0,z=0; H.forEach(t=>ls.forEach(l=>{ const x=t.pnl[l]||0; if(x>0) g+=x; else z+=x; })); return {g,z,n:ls.reduce((a,l)=>a+(S.total[l]||0),0)}; };
   const block=(title,c)=>`<h2>${title}</h2><div class="tiles">${tile('Qazandığımız',money(c.g),'up','müsbət əməliyyatlardan')}${tile('İtirdiyimiz',money(c.z),'down','zərərli əməliyyatlardan')}</div>
     <div class="card" style="margin-top:10px;text-align:center">Xalis nəticə: <b class="${tone(c.n)}" style="font-size:22px">${money(c.n)}</b></div>`;

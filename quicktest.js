@@ -36,6 +36,61 @@ export function passesFilter(r, side, min, cost = 0.0016) {
   return FRAMES[min].every(agrees) && expected >= 3 * cost;
 }
 
+// Hər müddətin AYRI analizi: [öz şamı, təsdiq edən böyük şam]
+export const PLAN = { 5: ['5m', '15m'], 15: ['15m', '1H'], 60: ['1H', '4H'], 240: ['4H', '1D'] };
+
+// main/higher — engine.js analyze() nəticəsi (yalnız bağlanmış şamlardan)
+export function decide(main, higher, min, levels = null, price = 0, cost = 0.0016) {
+  if (!main || !higher || !['LONG', 'SHORT'].includes(main.signal)) return null;
+  const side = main.signal, d = side === 'LONG' ? 1 : -1;
+  if (!(higher.signal === side || (higher.signal === 'WAIT' && higher.trend * d > 0.15))) return null;
+  // güclü (⭐): gözlənilən hərəkət komissiyadan 3 dəfə böyük + ötən gün/ay səviyyələri uyğun
+  const k = levels, p = price || main.price;
+  const strong = !!k && main.atrPct / 100 >= 3 * cost &&
+    (p - k.dayClose) * d > 0 && (p - k.monthClose) * d > 0 &&
+    [k.dayHigh, k.dayLow].every(x => Math.abs(p - x) / p >= 0.003);
+  return { side, score: Math.abs(main.score), strong, frames: PLAN[min] };
+}
+
+// Hər yeni şamda bir dəfə: bütün coinləri analiz edib uyğun olanların hamısını açır (güclülər birinci)
+export function createPlanner({ analyzeFrame, levelsOf, start, top = Infinity, delayMs = 20000, cost = 0.0016, onError = () => {} }) {
+  let last = {}; // dəqiqə -> analiz edilmiş son şam
+  let busy = false;
+  async function run(symbols, now = Date.now()) {
+    if (busy) return;
+    busy = true;
+    try {
+      for (const min of HOLDS) {
+        const bucket = Math.floor((now - delayMs) / (min * 60000));
+        if (last[min] === bucket) continue;
+        const found = [];
+        let ready = 0;
+        for (const symbol of symbols) {
+          try {
+            const [a, b] = PLAN[min];
+            const main = analyzeFrame(symbol, a, now), higher = analyzeFrame(symbol, b, now);
+            if (main && higher) ready++;
+            const x = decide(main, higher, min, levelsOf(symbol), main?.price, cost);
+            if (x) found.push({ symbol, ...x });
+          } catch (e) { onError(e); }
+        }
+        if (!ready) continue; // şamlar hələ yüklənməyib
+        last[min] = bucket;
+        found.sort((x, y) => y.strong - x.strong || y.score - x.score);
+        let opened = 0;
+        for (const x of found) {
+          if (opened >= top) break;
+          if (await start(x.symbol, x.side, min, x.strong)) opened++;
+        }
+      }
+    } finally { busy = false; }
+  }
+  const dump = () => last;
+  const restore = d => { if (d) last = { ...d }; };
+  const reset = () => { last = {}; };
+  return { run, dump, restore, reset };
+}
+
 export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], holds = HOLDS, fee = 0.0005, slip = 0.0003, payout = 0.8, stake = 100, gapMs = 1100, lateMs = 60000, onChange = () => {} }) {
   const open = new Map(); // "simvol|dəqiqə" -> açıq test
   const empty = () => ({ count: 0, wins: 0, losses: 0, total: Object.fromEntries(levs.map(l => [l, 0])) });
@@ -57,18 +112,41 @@ export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], h
   const usd = x => (x >= 0 ? '+' : '−') + '$' + Math.abs(x).toFixed(2);
 
   // Telegram limitinə düşməmək üçün mesajlar növbə ilə gedir
-  let queue = Promise.resolve();
+  let queue = Promise.resolve(), buffer = [], waiting = false;
+  // yaxın vaxtda gələn mesajlar birləşdirilir (Telegram limiti 4096 simvoldur)
+  const flush = async () => {
+    await new Promise(r => setTimeout(r, gapMs));
+    let text = buffer.shift();
+    while (buffer.length && text.length + buffer[0].length + 2 <= 3800) text += '\n\n' + buffer.shift();
+    await Promise.resolve(send(text)).catch(() => {});
+    if (buffer.length) return flush();
+    waiting = false;
+  };
   const say = text => {
-    queue = queue.then(() => send(text)).catch(() => {}).then(() => new Promise(r => setTimeout(r, gapMs)));
+    buffer.push(text);
+    if (!waiting) { waiting = true; queue = queue.then(flush); }
   };
 
+  const timers = new Map();
   function schedule(key, delay) {
-    setTimeout(() => close(key), Math.max(0, delay));
+    clearTimeout(timers.get(key));
+    timers.set(key, setTimeout(() => close(key), Math.max(0, delay)));
+  }
+
+  // bütün skorları və açıq testləri silib 0-dan başlayır
+  function reset() {
+    for (const t of timers.values()) clearTimeout(t);
+    timers.clear();
+    open.clear();
+    history = [];
+    for (const m of holds) stats[m] = empty();
+    for (const k of Object.keys(extra)) delete extra[k];
+    onChange();
   }
 
   // Hər müddət üçün ayrıca test açır; həmin müddətdə artıq açıq olan coin ötürülür
-  async function start(symbol, side, analysis = null) {
-    const free = holds.filter(m => !open.has(`${symbol}|${m}`));
+  async function start(symbol, side, min = null, strong = false) {
+    const free = holds.filter(m => (min == null || m === min) && !open.has(`${symbol}|${m}`));
     if (!free.length) return false;
     for (const m of free) open.set(`${symbol}|${m}`, { symbol, side, min: m }); // yeri tut
     let entry = null, err = 'qiymət alınmadı';
@@ -81,10 +159,10 @@ export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], h
     const now = Date.now();
     for (const m of free) {
       const key = `${symbol}|${m}`;
-      const filtered = passesFilter(analysis, side, m, 2 * (fee + slip));
+      const filtered = strong;
       open.set(key, { symbol, side, min: m, entry, t: now, closeAt: now + m * 60000, filtered });
       schedule(key, m * 60000);
-      say(`🧪 <b>AÇILDI · ${holdLabel(m)}</b>${filtered ? ' ⭐ Filtrli' : ''}\nVİRTUAL ${side}  ${symbol}\nGiriş: <code>${entry}</code>\n$${margin} marja · ${levs.map(l => l + 'x').join(' və ')}`);
+      say(`🧪 <b>AÇILDI · ${holdLabel(m)}</b>${filtered ? ' ⭐' : ''}\n${side} ${symbol} · <code>${entry}</code> · $${margin} · ${levs.map(l => l + 'x').join('/')}`);
     }
     onChange();
     return true;
@@ -96,7 +174,7 @@ export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], h
     let exit = null;
     try { exit = await getPrice(p.symbol); } catch (e) { /* təkrar yoxlanacaq */ }
     if (!(exit > 0)) {
-      if (attempt < 5) return void setTimeout(() => close(key, attempt + 1), 10000);
+      if (attempt < 5) return void timers.set(key, setTimeout(() => close(key, attempt + 1), 10000));
       open.delete(key);
       onChange();
       return say(`⚠️ ${p.symbol} (${holdLabel(p.min)}): bağlanış qiyməti alınmadı, hesaba daxil edilmədi.`);
@@ -123,7 +201,7 @@ export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], h
     history.unshift({ bin, filtered: !!p.filtered, symbol: p.symbol, side: p.side, min: p.min, entry: p.entry, exit, move: +(move * 100).toFixed(3), pnl: pnls, t: Date.now() });
     history = history.slice(0, 2000);
     onChange();
-    say(`🏁 <b>BAĞLANDI · ${holdLabel(p.min)}</b>${p.filtered ? ' ⭐' : ''}\n${p.symbol} ${p.side}\n${p.entry} → ${exit}  (${(move * 100).toFixed(2)}%)\n${lines.join('\n')}\n🎯 İkili ${p.side === 'LONG' ? 'CALL' : 'PUT'}:  <b>${usd(bin)}</b>\n\n${line(p.min)}`);
+    say(`🏁 <b>BAĞLANDI · ${holdLabel(p.min)}</b>${p.filtered ? ' ⭐' : ''}\n${p.side} ${p.symbol}  (${(move * 100).toFixed(2)}%)\n${lines.join(' · ')} · 🎯 ${p.side === 'LONG' ? 'CALL' : 'PUT'} <b>${usd(bin)}</b>`);
   }
 
   function line(m) {
@@ -135,20 +213,15 @@ export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], h
   const binLine = (name, s) => s ? `${name}: ${s.count} test · ✅ ${s.wins} ❌ ${s.losses} · ${usd(s.total)}` : `${name}: hələ yoxdur`;
   const summary = () => holds.map(m => [line(m), short('⭐ Filtrli', extra[`filtr|${m}`]), short('LONG', extra[`LONG|${m}`]), short('SHORT', extra[`SHORT|${m}`]), binLine('🎯 İkili', extra[`ikili|${m}`]), binLine('🎯 İkili ⭐', extra[`ikiliF|${m}`])].join('\n')).join('\n\n');
 
-  const dump = () => ({ stats, extra, history, open: [...open.values()].filter(p => p.entry) });
+  const dump = () => ({ v: 2, stats, extra, history, open: [...open.values()].filter(p => p.entry) });
 
   function restore(d) {
-    if (!d || !Array.isArray(d.history)) return;
+    if (!d || d.v !== 2 || !Array.isArray(d.history)) return; // köhnə sistemin skorları götürülmür: 0-dan
     history = d.history.map(h => ({ ...h, min: h.min || 5 }));
     Object.assign(extra, d.extra || {});
     for (const m of holds) {
       const s = d.stats?.[m];
       if (s) stats[m] = { ...empty(), ...s };
-    }
-    if (!d.stats && d.total) { // köhnə format: yalnız 5 dəqiqəlik hesab
-      const sum = h => levs.reduce((a, l) => a + (h.pnl[l] || 0), 0);
-      const wins = history.filter(h => sum(h) > 0).length;
-      stats[5] = { count: d.count || history.length, wins, losses: history.length - wins, total: { ...empty().total, ...d.total } };
     }
     for (const p of d.open || []) {
       const key = `${p.symbol}|${p.min}`;
@@ -170,5 +243,5 @@ export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], h
     history
   });
 
-  return { start, summary, dump, restore, data };
+  return { start, reset, summary, dump, restore, data };
 }

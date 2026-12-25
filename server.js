@@ -5,11 +5,11 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { binaryScan, binaryWatch, binaryMessage, resolveSymbol, normTf } from './binary.js';
-import { clamp, rsi, atr, macroTrend, expectedRange, adx, analyze, directionalLevels, radarFromFrames } from './engine.js';
+import { clamp, rsi, atr, macroTrend, expectedRange, adx, analyze, directionalLevels } from './engine.js';
 import WebSocket, { WebSocketServer } from 'ws';
-import { createQuickTest, createPlanner, prevLevels, passesFilter } from './quicktest.js';
+import { createQuickTest, createPlanner, prevLevels } from './quicktest.js';
+import { coinAnalysis, frame30 } from './coinradar.js';
 import { createTrader } from './trader.js';
-import { indicatorVotes } from './indicators.js';
 import { createBigNotifier, bigSignal } from './bigsignal.js';
 import { createDerivDemo } from './derivdemo.js';
 import { createBinaryRadar } from './binradar.js';
@@ -53,7 +53,7 @@ function resolveLeverage(symbol, confidence, atrPct){
 const RISK_PER_TRADE = Number(process.env.RISK_PER_TRADE || 0.01);
 const MAX_OPEN_POSITIONS = Number(process.env.MAX_OPEN_POSITIONS || 3);
 const MIN_CONFIDENCE = Number(process.env.MIN_CONFIDENCE || 80); // auto-trade üçün minimum radar skoru
-const MIN_SIGNAL_RADAR = Number(process.env.MIN_SIGNAL_RADAR || 72); // siqnal göndərmək üçün minimum radar skoru
+const MIN_SIGNAL_RADAR = Number(process.env.MIN_SIGNAL_RADAR || 60); // siqnal göndərmək üçün minimum radar skoru
 const LOSS_LOCKOUT_MIN = Number(process.env.LOSS_LOCKOUT_MIN || 120); // stopdan sonra eyni coində fasilə
 const TRACK_EXPIRE_H = Number(process.env.TRACK_EXPIRE_H || 24);
 // Paper trading (virtual hesab) — real pul riski olmadan strategiyanın komissiya+slippage ilə real nəticəsi
@@ -276,14 +276,11 @@ function getCandles(symbol,tf){return state.candles.get(key(symbol,tf))||[];}
 // RADAR (canlı): saf məntiq engine.js-dədir; burada yalnız state-dən data yığılır
 // ===================================================================================
 async function fullAnalysis(symbol){
-  const a={}; for(const tf of TIMEFRAMES) a[tf]=analyze(getCandles(symbol,tf));
-  if(!a['15m']||!a['1H']||!a['4H']) return null;
-  const btc=symbol!==BTC_SYMBOL?state.lastAnalysis.get(BTC_SYMBOL):null;
-  const btcScore=btc?.timeframes?.['1H']?.score??null;
-  const core=radarFromFrames({a,raw15:getCandles(symbol,'15m'),macro:macroTrend(getCandles(symbol,MACRO_TF)),
-    fundingRate:state.fundingRate.get(symbol)??null,oiDir:oiTrend(symbol),minRadar:MIN_SIGNAL_RADAR,btcScore});
+  const levels=prevLevels(getCandles(symbol,MACRO_TF));
+  const core=coinAnalysis(getCandles,symbol,{levels});
   if(!core) return null;
-  return {symbol,time:Date.now(),...core,levels:prevLevels(getCandles(symbol,MACRO_TF)),openInterest:state.openInterest.get(symbol)??null,
+  return {symbol,time:Date.now(),...core,levels,macroTrend:macroTrend(getCandles(symbol,MACRO_TF)),
+    fundingRate:state.fundingRate.get(symbol)??null,oiTrend:oiTrend(symbol),openInterest:state.openInterest.get(symbol)??null,
     range4h:expectedRange(getCandles(symbol,'1H'),core.price,4),range24h:expectedRange(getCandles(symbol,'1H'),core.price,24)};
 }
 
@@ -576,11 +573,11 @@ const big=createBigNotifier({send:sendTelegram,signalOf:bigOf,onChange:()=>saveS
 // Deriv DEMO hesabında CALL/PUT. Açar yalnız Railway Variables-da saxlanılır, loga yazılmır.
 const derivDemo=createDerivDemo({token:process.env.DERIV_TOKEN||'',appId:process.env.DERIV_TRADE_APP_ID||'',send:sendTelegram,onChange:()=>saveState()});
 
-// Test sistemi: hər müddətin öz analizi, öz açılışı, öz bağlanışı
+// Test sistemi: analiz hamısında eyni, hər müddətin yalnız öz açılış və bağlanış vaxtı var
 const planner=createPlanner({
-  analyzeFrame:(symbol,tf,now)=>{const ms={'5m':3e5,'15m':9e5,'1H':36e5,'4H':144e5,'1D':864e5}[tf];const c=getCandles(symbol,tf).filter(c=>c.t+ms<=now&&c.confirm!==0),a=analyze(c);return a&&{...a,votes:indicatorVotes(c)};},
+  analyzeFrame:(symbol,tf,now)=>frame30(getCandles,symbol,now),   // test də Radar ilə eyni analizdir
   levelsOf:symbol=>prevLevels(getCandles(symbol,MACRO_TF)),
-  bigOf:(symbol,now)=>bigOf(symbol,now).side,
+  bigOf:(symbol,now)=>bigOf(symbol,now).side,   // 30m·1H·4H·1W
   start:(...a)=>quick.start(...a),cost:2*(PAPER_FEE+PAPER_SLIP),onError:e=>{state.lastError='planner: '+e.message;}
 });
 
@@ -618,7 +615,7 @@ async function scan(){
       state.lastSignalAt.set(symbol,now);
       await sendTelegram(signalMessage(r),{reply_markup:signalKeyboard(r,id)});
       saveState();
-      if(passesFilter(r,r.signal,60))trader.tryOpen(symbol,r);
+      trader.tryOpen(symbol,r);
       if(r.confidence>=MIN_CONFIDENCE&&AUTO_TRADE&&TRADING_ENABLED){
         try{const openPos=await getOpenPositions();if(openPos.length<MAX_OPEN_POSITIONS)await executeTrade(symbol,r);}
         catch(e){state.lastError='auto-trade: '+e.message;await sendTelegram(`⚠️ Auto-trade icra olunmadı (${prettySymbol(symbol)}): ${e.message}`);}

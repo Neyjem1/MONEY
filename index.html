@@ -224,7 +224,7 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
   <!-- ===== RADAR ===== -->
   <section class="tab active" id="tab-radar">
     <div class="tiles">
-      <div class="tile"><div class="k">Aktiv siqnal</div><div class="v gold" id="tSig">–</div><div class="s" id="tSigS">radar ≥ 72 + bütün qapılar</div></div>
+      <div class="tile"><div class="k">Aktiv siqnal</div><div class="v gold" id="tSig">–</div><div class="s" id="tSigS">radar ≥ 60 + bütün qapılar</div></div>
       <div class="tile"><div class="k">Radar zonasında</div><div class="v" id="tWatch" style="color:var(--gold)">–</div><div class="s">siqnala yaxınlaşanlar</div></div>
       <div class="tile"><div class="k">Bazar meyli</div><div class="v" id="tBias">–</div><div class="s" id="tBiasS">&nbsp;</div></div>
       <div class="tile"><div class="k">Ən güclü</div><div class="v" id="tTop" style="font-size:20px;padding-top:4px">–</div><div class="s" id="tTopS">&nbsp;</div></div>
@@ -326,7 +326,7 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
     </div>
     <div id="qMoney" style="display:none"></div>
     <h2>Müqayisə</h2><div class="card" id="qCmp"></div>
-    <div class="note">Hər müddətin öz analizi var (5 dəq: 5m+15m · 15 dəq: 15m+1H · 1 saat: 1H+4H · 4 saat: 4H+1D). 23 indikator səs verir (trend, momentum, həcm, səviyyə); uzanmış qiymət və yan bazarda açılmır. ⭐ Filtrli: yalnız güclü siqnallar.</div>
+    <div class="note">Analiz bütün müddətlərdə eynidir: 30 dəq · 1 saat · 4 saat · 7 gün şamları, 23 indikator. Müddət yalnız testin bağlanma vaxtıdır. Uzanmış qiymət və yan bazarda açılmır. ⭐ Filtrli: yalnız güclü siqnallar.</div>
   </section>
 
   <!-- ===== MÖVQELƏR ===== -->
@@ -358,7 +358,7 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
       <div class="mut" style="font-size:11.5px;margin-top:8px">Açar olmadan dashboard yalnız oxuma rejimindədir (ticarət düymələri qapalıdır).</div></div>
     <h2>Radar necə işləyir</h2>
     <details open><summary>9 qat — siqnal yalnız üst-üstə gələndə çıxır</summary>
-      <p>Makro 1D · 4H trend · 1H trend · 30m qurulum · 15m qurulum · 5m giriş · həcm/axın · funding · bazar rejimi (ADX). Hər qat çəkilidir; bal 0–100 arasındadır.</p></details>
+      <p>30 dəq · 1 saat · 4 saat · 7 gün şamları və 23 indikator. Bal 0–100: indikatorların neçə faizi həmin tərəfdədir (ehtimal deyil).</p></details>
     <details><summary>7 sərt qapı — biri keçməsə siqnal yoxdur</summary>
       <ul><li>4H və 1H trend əksinə deyil</li><li>15m eyni istiqamətdə</li><li>5m giriş əksinə deyil</li><li>Bazar trenddədir (ADX ≥ 18)</li><li>Qiymət həddindən artıq uzanmayıb (zirvədə AL yoxdur)</li><li>Qeyri-adi sıçrayış yoxdur</li><li>Stop məsafəsi məntiqlidir</li></ul></details>
     <details><summary>Risk qaydaları</summary><p>Stop −1R, hədəf TP2 +2R. Başa-baş nöqtəsi təxminən 33% uğur faizidir. Stop-dan sonra eyni coində 2 saat fasilə var. Heç bir sistem 100% doğru deyil — statistika sekmesindəki real nəticələrə bax.</p></details>
@@ -793,7 +793,7 @@ $('apiSave').onclick=()=>{ const v=$('apiUrl').value.trim().replace(/\/+$/,''); 
 $('apiReset').onclick=()=>{ LS.del('s13_api'); toast('Sıfırlandı'); setTimeout(()=>location.reload(),500); };
 
 /* ---------- detail sheet ---------- */
-const TFS=['5m','15m','30m','1H','4H'];
+const TFS=['5m','15m','30m','1H','4H'], TFS_A=['30m','1H','4H','1W'];
 function openSheet(sym){ sheetSym=sym; sheetTf='15m'; fillSheet(); $('bd').classList.add('on'); $('sheet').classList.add('on'); document.body.style.overflow='hidden'; $('sheet').scrollTop=0; loadChart(); }
 function closeSheet(){ sheetSym=null; $('bd').classList.remove('on'); $('sheet').classList.remove('on'); document.body.style.overflow=''; }
 $('bd').onclick=closeSheet; $('shX').onclick=closeSheet;
@@ -808,12 +808,12 @@ function fillSheet(){
   $('shLayers').innerHTML=x.radar.layers.map(l=>{ const w=l.v>0?l.v*100:(l.v===0?30:100), c=l.v>0?ac:(l.v===0?'var(--wait)':'#ffb84d'), t=l.v>=1?'uyğun':l.v>0?'meyil':l.v===0?'neytral':'əks';
     return `<div class="lay"><span>${esc(l.l)}</span><div class="bar2"><i style="width:${w}%;background:${c}"></i></div><span class="st" style="color:${c}">${t}</span></div>`; }).join('');
   $('shGates').innerHTML=x.radar.gates.map(g=>`<div class="gate"><b class="${g.ok?'ok':'no'}">${g.ok?'✓':'✕'}</b>${esc(g.l)}</div>`).join('');
-  $('shTf').innerHTML=TFS.map(tf=>{ const t=x.timeframes?.[tf]; if(!t) return `<div class="tfc"><div class="n">${tf}</div><div class="s mut">–</div></div>`;
+  $('shTf').innerHTML=TFS_A.map(tf=>{ const t=x.timeframes?.[tf]; if(!t) return `<div class="tfc"><div class="n">${tf}</div><div class="s mut">–</div></div>`;
     return `<div class="tfc"><div class="n">${tf}</div><div class="s" style="color:${dirCol(t.signal)}">${t.signal==='WAIT'?'GÖZLƏ':t.signal}</div><div class="m">ADX ${t.adx}</div><div class="m">RSI ${t.rsi}</div></div>`; }).join('');
   const has=x.sl!=null; $('shLvlWrap').style.display=has?'':'none';
   if(has) $('shLvl').innerHTML=`<div><span>Giriş</span><b>${fp(x.price)}</b></div><div><span>Stop (−1R)</span><b style="color:var(--short)">${fp(x.sl)}</b></div><div><span>Məsafə</span><b>${x.slPct?x.slPct.toFixed(2)+'%':'–'}</b></div>
     <div><span>TP1 (+1R)</span><b>${fp(x.tp1)}</b></div><div><span>TP2 (+2R)</span><b style="color:var(--long)">${fp(x.tp2)}</b></div><div><span>TP3 (+3R)</span><b>${fp(x.tp3)}</b></div>`;
-  const ch=[]; const mt=x.macroTrend; ch.push(`<span class="chip">Makro 1D: <b style="color:${mt===1?'var(--long)':mt===-1?'var(--short)':'var(--muted)'}">${mt===1?'yuxarı':mt===-1?'aşağı':'neytral'}</b></span>`);
+  const ch=[]; const mt=x.macroTrend; ch.push(`<span class="chip">1D (məlumat): <b style="color:${mt===1?'var(--long)':mt===-1?'var(--short)':'var(--muted)'}">${mt===1?'yuxarı':mt===-1?'aşağı':'neytral'}</b></span>`);
   ch.push(`<span class="chip">ADX: <b>${x.adx!=null?x.adx.toFixed(0):'–'}</b></span>`,`<span class="chip">ATR: <b>${x.atrPct!=null?x.atrPct.toFixed(2)+'%':'–'}</b></span>`);
   ch.push(`<span class="chip">Funding: <b>${x.fundingRate!=null?(x.fundingRate*100).toFixed(4)+'%':'–'}</b></span>`,`<span class="chip">OI: <b>${x.oiTrend>0?'artır ↑':x.oiTrend<0?'azalır ↓':'sabit'}</b></span>`);
   if(x.range4h) ch.push(`<span class="chip">4H aralıq: <b class="mono">${fp(x.range4h.low)} – ${fp(x.range4h.high)}</b></span>`);

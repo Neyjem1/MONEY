@@ -37,24 +37,21 @@ export function passesFilter(r, side, min, cost = 0.0016) {
 }
 
 // Hər müddətin AYRI analizi: [öz şamı, təsdiq edən böyük şam]
-export const PLAN = { 5: ['5m', '15m'], 15: ['15m', '1H'], 60: ['1H', '4H'], 240: ['4H', '1D'] };
-
-// main/higher — engine.js analyze() nəticəsi (yalnız bağlanmış şamlardan)
-export function decide(main, higher, min, levels = null, price = 0, cost = 0.0016, big = 'WAIT') {
-  if (!main || !higher || !['LONG', 'SHORT'].includes(main.signal)) return null;
-  const side = main.signal, d = side === 'LONG' ? 1 : -1;
-  if (big !== 'WAIT' && big !== side) return null; // böyük siqnalın (30m·1H·4H·1W) əksinə açılmır
+// Analiz bütün müddətlər üçün EYNİDİR, müddət yalnız testin nə vaxt bağlanacağıdır.
+// İstiqamət böyük siqnaldan (30m·1H·4H·1W) gəlir; main — 30 dəqiqəlik şamın engine.js analyze() nəticəsi.
+export function decide(main, big, levels = null, price = 0, cost = 0.0016) {
+  if (!main || !['LONG', 'SHORT'].includes(big)) return null;
+  const side = big, d = side === 'LONG' ? 1 : -1;
   // uzanmış qiymət (zirvədə LONG / dibdə SHORT), yan bazar və kəskin sıçrayışda açılmır
-  if (main.stretched || main.spike || main.regime === 'range') return null;
+  if (main.ext === d || main.spike || main.regime === 'range') return null;
   const vote = main.votes ? voteCheck(main.votes, side) : null;
   if (vote && !vote.ok) return null;
-  if (!(higher.signal === side || (higher.signal === 'WAIT' && higher.trend * d > 0.15))) return null;
   // güclü (⭐): gözlənilən hərəkət komissiyadan 3 dəfə böyük + ötən gün/ay səviyyələri uyğun
   const k = levels, p = price || main.price;
   const strong = !!k && main.atrPct / 100 >= 3 * cost &&
     (p - k.dayClose) * d > 0 && (p - k.monthClose) * d > 0 &&
     [k.dayHigh, k.dayLow].every(x => Math.abs(p - x) / p >= 0.003);
-  return { side, score: Math.abs(main.score) + (vote ? vote.share * 100 : 0), strong, frames: PLAN[min] };
+  return { side, score: Math.abs(main.score) + (vote ? vote.share * 100 : 0), strong };
 }
 
 // Hər yeni şamda bir dəfə: bütün coinləri analiz edib uyğun olanların hamısını açır (güclülər birinci)
@@ -72,10 +69,9 @@ export function createPlanner({ analyzeFrame, levelsOf, start, holds = HOLDS, to
         let ready = 0;
         for (const symbol of symbols) {
           try {
-            const [a, b] = PLAN[min];
-            const main = analyzeFrame(symbol, a, now), higher = analyzeFrame(symbol, b, now);
-            if (main && higher) ready++;
-            const x = decide(main, higher, min, levelsOf(symbol), main?.price, cost, bigOf(symbol, now));
+            const main = analyzeFrame(symbol, '30m', now);
+            if (main) ready++;
+            const x = decide(main, bigOf(symbol, now), levelsOf(symbol), main?.price, cost);
             if (x) found.push({ symbol, ...x });
           } catch (e) { onError(e); }
         }

@@ -288,6 +288,22 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
     <div class="note" style="margin-top:14px" id="statNote"></div>
   </section>
 
+  <!-- ===== 5 DƏQİQƏLİK TEST ===== -->
+  <section class="tab" id="tab-quick">
+    <h2>5 dəqiqəlik test <span class="sub">virtual pul</span></h2>
+    <div style="display:flex;gap:8px">
+      <button class="btn" id="qA" style="flex:1">📋 Əməliyyatlar</button>
+      <button class="btn" id="qB" style="flex:1">💰 Qazanc / İtki</button>
+    </div>
+    <div id="qErr" class="mut" style="margin-top:10px"></div>
+    <div id="qList">
+      <div class="tiles" id="qCounts"></div>
+      <h2>Açıq testlər</h2><div class="card" id="qOpen"></div>
+      <h2>Bağlanmışlar</h2><div id="qRows"></div>
+    </div>
+    <div id="qMoney" style="display:none"></div>
+  </section>
+
   <!-- ===== MÖVQELƏR ===== -->
   <section class="tab" id="tab-movqe">
     <h2>Mövqelər <span class="sub" id="balTxt"></span></h2>
@@ -330,6 +346,7 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
   <button class="tb" data-t="siqnal"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>Siqnal<span class="n" id="nSig"></span></button>
   <button class="tb" data-t="ikili"><svg viewBox="0 0 24 24"><path d="M4 17l5-5 4 4 7-8"/><path d="M15 8h5v5"/></svg>İkili</button>
   <button class="tb" data-t="stat"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6"/></svg>Nəticə</button>
+  <button class="tb" data-t="quick"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>5 dəq</button>
   <button class="tb" data-t="movqe"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>Mövqe</button>
   <button class="tb" data-t="ayar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 00-2-1.2L14.2 3h-4l-.4 2.6a7 7 0 00-2 1.2l-2.3-.9-2 3.4 2 1.5A7 7 0 005 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-.9a7 7 0 002 1.2l.4 2.6h4l.4-2.6a7 7 0 002-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg>Ayar</button>
 </div></nav>
@@ -395,10 +412,45 @@ function setTab(t){
   if(t==='movqe') loadPositions();
   if(t==='radar') requestAnimationFrame(loop);
   if(t==='stat') renderStats();
+  if(t==='quick') loadQuick();
   if(t==='ikili') binInit();
   if(t!=='ikili') binLiveStop();
 }
 setInterval(()=>{ $('clock').textContent=new Date().toLocaleTimeString('az-AZ'); },1000);
+
+/* ---------- 5 dəqiqəlik test ---------- */
+const money=x=>(x>0.004?'+':x<-0.004?'−':'')+'$'+Math.abs(x).toFixed(2);
+const tone=x=>x>0?'up':x<0?'down':'';
+const tile=(k,v,c,s)=>`<div class="tile"><div class="k">${k}</div><div class="v ${c}">${v}</div><div class="s">${s}</div></div>`;
+function quickView(money_){
+  $('qList').style.display=money_?'none':''; $('qMoney').style.display=money_?'':'none';
+  $('qA').style.opacity=money_?.5:1; $('qB').style.opacity=money_?1:.5;
+}
+$('qA').onclick=()=>quickView(false); $('qB').onclick=()=>quickView(true); quickView(false);
+async function loadQuick(){
+  try{ renderQuick(await api('/api/quick')); $('qErr').textContent=''; }
+  catch(e){ $('qErr').textContent='Məlumat alınmadı: '+e.message; }
+}
+function renderQuick(d){
+  const H=d.history, L=d.levs;
+  const sum=t=>L.reduce((a,l)=>a+(t.pnl[l]||0),0);
+  const plus=H.filter(t=>sum(t)>0).length, minus=H.filter(t=>sum(t)<0).length;
+  $('qCounts').innerHTML=
+    tile('Cəmi əməliyyat',H.length,'',d.open.length+' açıq')+
+    tile('Uğur faizi',H.length?Math.round(plus/H.length*100)+'%':'–','','müsbət əməliyyatların payı')+
+    tile('Müsbət',plus,'up','ədəd')+tile('Zərər',minus,'down','ədəd');
+  $('qOpen').innerHTML=d.open.length?d.open.map(o=>`<div>⏱ <b>${esc(short(o.symbol))}</b> ${esc(o.side)}</div>`).join(''):'<span class="mut">Açıq test yoxdur</span>';
+  $('qRows').innerHTML=H.length?H.map(t=>`<div class="card" style="margin-bottom:8px">
+      <div style="display:flex;justify-content:space-between"><b>${sum(t)>0?'✅':'❌'} ${esc(short(t.symbol))} ${esc(t.side)}</b><span class="mut">${new Date(t.t).toLocaleString('az-AZ',{timeZone:'Asia/Baku'})}</span></div>
+      <div class="mono mut" style="font-size:12px;margin:6px 0">${fp(t.entry)} → ${fp(t.exit)} · hərəkət ${t.move}%</div>
+      <div style="display:flex;gap:16px">${L.map(l=>`<span>${l}x <b class="${tone(t.pnl[l])}">${money(t.pnl[l])}</b></span>`).join('')}</div></div>`).join('')
+    :'<div class="card mut">Hələ bağlanmış test yoxdur. Telegrama /test BTC LONG yaz.</div>';
+  const calc=ls=>{ let g=0,z=0; H.forEach(t=>ls.forEach(l=>{ const x=t.pnl[l]||0; if(x>0) g+=x; else z+=x; })); return {g,z,n:g+z}; };
+  const block=(title,c)=>`<h2>${title}</h2><div class="tiles">${tile('Qazandığımız',money(c.g),'up','müsbət əməliyyatlardan')}${tile('İtirdiyimiz',money(c.z),'down','zərərli əməliyyatlardan')}</div>
+    <div class="card" style="margin-top:10px;text-align:center">Xalis nəticə: <b class="${tone(c.n)}" style="font-size:22px">${money(c.n)}</b></div>`;
+  $('qMoney').innerHTML=block('Ümumi ('+L.map(l=>l+'x').join(' + ')+')',calc(L))+L.map(l=>block(l+'x · $'+d.margin+' marja',calc([l]))).join('');
+}
+setInterval(()=>{ if(activeTab==='quick') loadQuick(); },10000);
 
 /* ---------- data loading ---------- */
 async function loadAll(){

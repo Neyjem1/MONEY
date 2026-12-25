@@ -166,7 +166,8 @@ function saveState(){
     signals: state.signals, tracked: state.tracked, muted: [...state.muted.entries()], dayStartEquity: state.dayStartEquity,
     dayStartAt: state.dayStartAt, tradingHalted: state.tradingHalted,
     haltReason: state.haltReason, lastSignalAt: [...state.lastSignalAt.entries()],
-    lastReportedConfidence: [...state.lastReportedConfidence.entries()]
+    lastReportedConfidence: [...state.lastReportedConfidence.entries()],
+    quick: quick.dump()
   };
   if(pgPool){
     pgPool.query(`INSERT INTO siqnal_state(id,data,updated_at) VALUES(1,$1,now()) ON CONFLICT(id) DO UPDATE SET data=$1, updated_at=now()`,[dump]).catch(()=>{});
@@ -183,6 +184,7 @@ async function loadState(){
     try{ if(fs.existsSync(STATE_FILE)) d=JSON.parse(fs.readFileSync(STATE_FILE,'utf8')); }catch(e){}
   }
   if(!d) return;
+  quick.restore(d.quick);
   if(Array.isArray(d.signals)) state.signals = d.signals.filter(x=>x&&x.id);
   if(Array.isArray(d.tracked)) state.tracked = d.tracked;
   if(Array.isArray(d.muted)) state.muted = new Map(d.muted);
@@ -548,7 +550,7 @@ async function executeTrade(symbol,r){
 
 // 5 dəqiqəlik virtual test (real order YOXDUR). Söndürmək üçün QUICK_TEST=false
 const QUICK_TEST=!/^(0|false|off)$/i.test(process.env.QUICK_TEST||'true');
-const quick=createQuickTest({getPrice:getTickerPrice,send:sendTelegram,fee:PAPER_FEE,slip:PAPER_SLIP});
+const quick=createQuickTest({getPrice:getTickerPrice,send:sendTelegram,fee:PAPER_FEE,slip:PAPER_SLIP,onChange:()=>saveState()});
 
 async function scan(){
   if(!state.scannerEnabled)return;
@@ -805,6 +807,7 @@ app.get('/api/binary/watch',async(req,res)=>{
 });
 app.get('/api/binary/symbols',async(req,res)=>{ try{ const r=await resolveSymbol(String(req.query.q||'').slice(0,40)); res.json({best:r.best,alternatives:r.alternatives}); }catch(e){ res.status(400).json({error:e.message}); } });
 app.get('/api/radar',(req,res)=>res.json({time:Date.now(),min:MIN_SIGNAL_RADAR,list:radarList()}));
+app.get('/api/quick',(req,res)=>res.json(quick.data()));
 app.get('/api/stats',(req,res)=>res.json(computeStats()));
 app.get('/api/signals',(req,res)=>{
   const byId=new Map(state.tracked.map(t=>[t.id,t]));

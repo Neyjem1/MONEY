@@ -43,7 +43,7 @@ export const PLAN = { 5: ['5m', '15m'], 15: ['15m', '1H'], 60: ['1H', '4H'], 240
 export function decide(main, higher, min, levels = null, price = 0, cost = 0.0016, big = 'WAIT') {
   if (!main || !higher || !['LONG', 'SHORT'].includes(main.signal)) return null;
   const side = main.signal, d = side === 'LONG' ? 1 : -1;
-  if (big !== 'WAIT' && big !== side) return null; // böyük siqnalın (1H·4H·1D·1W) əksinə açılmır
+  if (big !== 'WAIT' && big !== side) return null; // böyük siqnalın (30m·1H·4H·1W) əksinə açılmır
   // uzanmış qiymət (zirvədə LONG / dibdə SHORT), yan bazar və kəskin sıçrayışda açılmır
   if (main.stretched || main.spike || main.regime === 'range') return null;
   const vote = main.votes ? voteCheck(main.votes, side) : null;

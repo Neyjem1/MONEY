@@ -569,7 +569,7 @@ const quick=createQuickTest({getPrice:getTickerPrice,send:sendTelegram,fee:PAPER
 // Treyder rejimi (virtual): yalnız güclü siqnal, stop + 2R hədəf, 1% risk
 const trader=createTrader({send:sendTelegram,fee:PAPER_FEE,slip:PAPER_SLIP,expireH:TRACK_EXPIRE_H,onChange:()=>saveState()});
 
-// Böyük siqnal (1H·4H·1D·1W): coin testlərini süzür və dəyişəndə Telegram-a yazır
+// Böyük siqnal (30m·1H·4H·1W): coin testlərini süzür və dəyişəndə Telegram-a yazır
 const bigOf=(symbol,now)=>bigSignal(getCandles,symbol,now);
 const big=createBigNotifier({send:sendTelegram,signalOf:bigOf,onChange:()=>saveState()});
 

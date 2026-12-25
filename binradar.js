@@ -1,4 +1,4 @@
-// İkili radar: Deriv-in açıq (tokensiz) qiymət bağlantısı ilə 1H · 4H · 1D · 1W analizi.
+// İkili radar: Deriv-in açıq (tokensiz) qiymət bağlantısı ilə 30m · 1H · 4H · 1W analizi.
 import { fetchCandles } from './binary.js';
 import { derivAnalysis, weekly, DERIV_SYMBOLS } from './derivdemo.js';
 
@@ -14,8 +14,8 @@ export function createBinaryRadar({ load = fetchCandles, ttlMs = 60000 } = {}) {
     const list = [];
     for (const [symbol, name] of Object.entries(NAMES)) {
       try {
-        const [h1, h4, d1] = [await load(symbol, '1h'), await load(symbol, '4h'), await load(symbol, '1d')];
-        const x = derivAnalysis({ '1H': h1, '4H': h4, '1D': d1, '1W': weekly(d1) });
+        const [m30, h1, h4, d1] = [await load(symbol, '30m'), await load(symbol, '1h'), await load(symbol, '4h'), await load(symbol, '1d')];
+        const x = derivAnalysis({ '30m': m30, '1H': h1, '4H': h4, '1W': weekly(d1) });
         if (!Object.keys(x.frames).length) continue;
         const stale = !h1.length || Date.now() - h1.at(-1).t > 3 * 36e5; // bazar bağlıdır
         list.push({ symbol, name, traded: DERIV_SYMBOLS.includes(symbol), stale, ...x, side: stale ? 'WAIT' : x.side });

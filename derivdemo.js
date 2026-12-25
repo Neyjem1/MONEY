@@ -25,10 +25,10 @@ export function weekly(daily) {
   return out;
 }
 
-// frames: { '1H': şamlar, '4H': ..., '1D': ..., '1W': ... }. Deriv-də həcm yoxdur, həcm qrupu çıxarılır.
+// frames: { '30m': şamlar, '1H': ..., '4H': ..., '1W': ... }. Deriv-də həcm yoxdur, həcm qrupu çıxarılır.
 // score 0..100: indikatorların bir tərəfə nə qədər güclü meyl etdiyi (ehtimal deyil)
 export function derivAnalysis(frames, now = Date.now()) {
-  const ms = { '1H': 36e5, '4H': 144e5, '1D': 864e5, '1W': 6048e5 }, dirs = {}, shares = [];
+  const ms = { '30m': 18e5, '1H': 36e5, '4H': 144e5, '1W': 6048e5 }, dirs = {}, shares = [];
   for (const [tf, len] of Object.entries(ms)) {
     const votes = indicatorVotes((frames[tf] || []).filter(c => c.t + len <= now), 30);
     if (!votes) continue;
@@ -86,8 +86,8 @@ export function createDerivDemo({ token, appId, send, stake = 10, ticks = 5, eve
 
   async function signalFor(api, symbol) {
     const get = async granularity => toCandles((await api.ask({ ticks_history: symbol, style: 'candles', granularity, count: 500, end: 'latest' })).candles);
-    const h1 = await get(3600), h4 = await get(14400), d1 = await get(86400);
-    return derivSignal({ '1H': h1, '4H': h4, '1D': d1, '1W': weekly(d1) });
+    const m30 = await get(1800), h1 = await get(3600), h4 = await get(14400), d1 = await get(86400);
+    return derivSignal({ '30m': m30, '1H': h1, '4H': h4, '1W': weekly(d1) });
   }
 
   async function trade(api, symbol, side) {

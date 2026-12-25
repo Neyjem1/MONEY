@@ -7,6 +7,7 @@ import { fileURLToPath } from 'url';
 import { binaryScan, binaryWatch, binaryMessage, resolveSymbol, normTf } from './binary.js';
 import { clamp, rsi, atr, macroTrend, expectedRange, adx, analyze, directionalLevels, radarFromFrames } from './engine.js';
 import WebSocket, { WebSocketServer } from 'ws';
+import { createQuickTest } from './quicktest.js';
 
 const PORT = Number(process.env.PORT || 8787);
 const OKX_BASE = 'https://www.okx.com';
@@ -545,6 +546,10 @@ async function executeTrade(symbol,r){
   return res;
 }
 
+// 5 dəqiqəlik virtual test (real order YOXDUR). Söndürmək üçün QUICK_TEST=false
+const QUICK_TEST=!/^(0|false|off)$/i.test(process.env.QUICK_TEST||'true');
+const quick=createQuickTest({getPrice:getTickerPrice,send:sendTelegram,fee:PAPER_FEE,slip:PAPER_SLIP});
+
 async function scan(){
   if(!state.scannerEnabled)return;
   if(TRADING_ENABLED) await checkDailyLossLimit();
@@ -575,6 +580,7 @@ async function scan(){
       state.lastSignalAt.set(symbol,now);
       await sendTelegram(signalMessage(r),{reply_markup:signalKeyboard(r,id)});
       saveState();
+      if(QUICK_TEST)quick.start(symbol,r.signal).catch(e=>{state.lastError='quicktest: '+e.message;});
       if(r.confidence>=MIN_CONFIDENCE&&AUTO_TRADE&&TRADING_ENABLED){
         try{const openPos=await getOpenPositions();if(openPos.length<MAX_OPEN_POSITIONS)await executeTrade(symbol,r);}
         catch(e){state.lastError='auto-trade: '+e.message;await sendTelegram(`⚠️ Auto-trade icra olunmadı (${prettySymbol(symbol)}): ${e.message}`);}
@@ -687,6 +693,14 @@ async function handleTelegram(cmd){
     if(!q) return sendTelegram('İstifadə: <code>/ikili usd cad 5m</code>\nZaman dilimi: 1m 3m 5m 15m 30m 1h 4h');
     try{ return sendTelegram(binaryMessage(await binaryScan(q,tf))); }catch(e){ return sendTelegram('⚠️ '+e.message); }
   }
+  if(name==='/test'){
+    let s=(args[0]||'BTC').toUpperCase(); if(!s.includes('-'))s+='-USDT-SWAP';
+    const side=(args[1]||'LONG').toUpperCase();
+    if(!activeSymbols.includes(s)||!['LONG','SHORT'].includes(side))return sendTelegram('İstifadə: /test BTC LONG  (və ya SHORT)');
+    if(!await quick.start(s,side))return sendTelegram(`${s} üzrə test açılmadı (bəlkə artıq açıqdır).`);
+    return;
+  }
+  if(name==='/netice')return sendTelegram(quick.summary());
   if(name==='/radar'){
     const L=radarList().slice(0,6); if(!L.length) return sendTelegram('Radar hələ boşdur.');
     return sendTelegram([LN,'📡 <b>RADAR — ən güclü 6</b>',LN,...L.map(x=>`${x.signal!=='WAIT'?(x.dir==='LONG'?'🟢':'🔴'):(x.watch?'🎯':'⚪')} <b>${prettySymbol(x.symbol)}</b>  ${x.confidence}  ${pctBar(x.confidence,8)}  ${x.radar.aligned}/${x.radar.total}${x.dir?'  '+x.dir:''}`),LN].join('\n'));

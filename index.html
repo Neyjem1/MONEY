@@ -308,6 +308,8 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
       <h2>Bağlanmışlar</h2><div id="qRows"></div>
     </div>
     <div id="qMoney" style="display:none"></div>
+    <h2>Müqayisə</h2><div class="card" id="qCmp"></div>
+    <div class="note">⭐ Filtrli: yalnız güclü siqnallar. 🎯 İkili: virtual CALL/PUT, $100 stavka, 80% ödəniş (başa-baş üçün 55.6% uğur lazımdır).</div>
   </section>
 
   <!-- ===== MÖVQELƏR ===== -->
@@ -450,6 +452,9 @@ function renderQuick(d){
     tile('Cəmi əməliyyat',S.count,'',O.length+' açıq')+
     tile('Uğur faizi',S.count?Math.round(plus/S.count*100)+'%':'–','','müsbət əməliyyatların payı')+
     tile('Müsbət',plus,'up','ədəd')+tile('Zərər',minus,'down','ədəd');
+  const E=d.extra||{};
+  const row=(n,s,bin)=>`<div class="srow"><span>${n}</span><b>${s?`${s.count} · ✅${s.wins} ❌${s.losses} · `+(bin?`<span class="${tone(s.total)}">${money(s.total)}</span>`:L.map(l=>`${l}x <span class="${tone(s.total[l])}">${money(s.total[l])}</span>`).join(' ')):'–'}</b></div>`;
+  $('qCmp').innerHTML=row('Hamısı',S)+row('⭐ Filtrli',E['filtr|'+qMin])+row('LONG',E['LONG|'+qMin])+row('SHORT',E['SHORT|'+qMin])+row('🎯 İkili',E['ikili|'+qMin],true)+row('🎯 İkili ⭐',E['ikiliF|'+qMin],true);
   $('qOpen').innerHTML=O.length?O.map(o=>`<div>⏱ <b>${esc(short(o.symbol))}</b> ${esc(o.side)} <span class="mut">bağlanır: ${new Date(o.closeAt).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku'})}</span></div>`).join(''):'<span class="mut">Açıq test yoxdur</span>';
   $('qRows').innerHTML=H.length?H.map(t=>`<div class="card" style="margin-bottom:8px">
       <div style="display:flex;justify-content:space-between"><b>${sum(t)>0?'✅':'❌'} ${esc(short(t.symbol))} ${esc(t.side)}</b><span class="mut">${new Date(t.t).toLocaleString('az-AZ',{timeZone:'Asia/Baku'})}</span></div>

@@ -313,7 +313,7 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
     </div>
     <div id="qMoney" style="display:none"></div>
     <h2>Müqayisə</h2><div class="card" id="qCmp"></div>
-    <div class="note">Hər müddətin öz analizi var (5 dəq avtomatik söndürülüb · 15 dəq: 15m+1H · 1 saat: 1H+4H · 4 saat: 4H+1D). 23 indikator səs verir (trend, momentum, həcm, səviyyə); uzanmış qiymət və yan bazarda açılmır. ⭐ Filtrli: yalnız güclü siqnallar. 🎯 İkili: virtual CALL/PUT, $100 stavka, 80% ödəniş (başa-baş üçün 55.6% uğur lazımdır).</div>
+    <div class="note">Hər müddətin öz analizi var (5 dəq: 5m+15m · 15 dəq: 15m+1H · 1 saat: 1H+4H · 4 saat: 4H+1D). 23 indikator səs verir (trend, momentum, həcm, səviyyə); uzanmış qiymət və yan bazarda açılmır. ⭐ Filtrli: yalnız güclü siqnallar. 🎯 İkili: virtual CALL/PUT, $100 stavka, 80% ödəniş (başa-baş üçün 55.6% uğur lazımdır).</div>
   </section>
 
   <!-- ===== MÖVQELƏR ===== -->
@@ -452,7 +452,7 @@ function renderTrader(d){
     d.open.map(p=>r(`⏱ ${esc(short(p.symbol))} ${esc(p.side)}`,`stop ${fp(p.sl)} · hədəf ${fp(p.tp)}`)).join('')+
     d.history.slice(0,10).map(t=>r(`${t.pnl>0?'✅':'❌'} ${esc(short(t.symbol))} ${esc(t.side)} · ${esc(t.reason)}`,`<span class="${tone(t.pnl)}">${money(t.pnl)}</span>`)).join('');
 }
-let qMin=15, qData=null;
+let qMin=5, qData=null;
 function markHold(){ document.querySelectorAll('#qHolds button').forEach(b=>b.style.opacity=+b.dataset.m===qMin?1:.5); }
 document.querySelectorAll('#qHolds button').forEach(b=>b.onclick=()=>{ qMin=+b.dataset.m; markHold(); if(qData) renderQuick(qData); });
 markHold();

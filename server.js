@@ -5,10 +5,10 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { binaryScan, binaryWatch, binaryMessage, resolveSymbol, normTf } from './binary.js';
-import { clamp, rsi, atr, macroTrend, expectedRange, adx, analyze, directionalLevels } from './engine.js';
+import { clamp, rsi, atr, macroTrend, expectedRange, adx, analyze, directionalLevels, radarFromFrames } from './engine.js';
 import WebSocket, { WebSocketServer } from 'ws';
-import { createQuickTest, createPlanner, prevLevels } from './quicktest.js';
-import { coinAnalysis, frame30 } from './coinradar.js';
+import { createQuickTest, createPlanner, prevLevels, passesFilter } from './quicktest.js';
+import { frame30 } from './coinradar.js';
 import { createTrader } from './trader.js';
 import { createBigNotifier, bigSignal } from './bigsignal.js';
 import { createDerivDemo } from './derivdemo.js';
@@ -53,7 +53,7 @@ function resolveLeverage(symbol, confidence, atrPct){
 const RISK_PER_TRADE = Number(process.env.RISK_PER_TRADE || 0.01);
 const MAX_OPEN_POSITIONS = Number(process.env.MAX_OPEN_POSITIONS || 3);
 const MIN_CONFIDENCE = Number(process.env.MIN_CONFIDENCE || 80); // auto-trade üçün minimum radar skoru
-const MIN_SIGNAL_RADAR = Number(process.env.MIN_SIGNAL_RADAR || 60); // siqnal göndərmək üçün minimum radar skoru
+const MIN_SIGNAL_RADAR = Number(process.env.MIN_SIGNAL_RADAR || 72); // siqnal göndərmək üçün minimum radar skoru
 const LOSS_LOCKOUT_MIN = Number(process.env.LOSS_LOCKOUT_MIN || 120); // stopdan sonra eyni coində fasilə
 const TRACK_EXPIRE_H = Number(process.env.TRACK_EXPIRE_H || 24);
 // Paper trading (virtual hesab) — real pul riski olmadan strategiyanın komissiya+slippage ilə real nəticəsi
@@ -276,11 +276,14 @@ function getCandles(symbol,tf){return state.candles.get(key(symbol,tf))||[];}
 // RADAR (canlı): saf məntiq engine.js-dədir; burada yalnız state-dən data yığılır
 // ===================================================================================
 async function fullAnalysis(symbol){
-  const levels=prevLevels(getCandles(symbol,MACRO_TF));
-  const core=coinAnalysis(getCandles,symbol,{levels});
+  const a={}; for(const tf of TIMEFRAMES) a[tf]=analyze(getCandles(symbol,tf));
+  if(!a['15m']||!a['1H']||!a['4H']) return null;
+  const btc=symbol!==BTC_SYMBOL?state.lastAnalysis.get(BTC_SYMBOL):null;
+  const btcScore=btc?.timeframes?.['1H']?.score??null;
+  const core=radarFromFrames({a,raw15:getCandles(symbol,'15m'),macro:macroTrend(getCandles(symbol,MACRO_TF)),
+    fundingRate:state.fundingRate.get(symbol)??null,oiDir:oiTrend(symbol),minRadar:MIN_SIGNAL_RADAR,btcScore});
   if(!core) return null;
-  return {symbol,time:Date.now(),...core,levels,macroTrend:macroTrend(getCandles(symbol,MACRO_TF)),
-    fundingRate:state.fundingRate.get(symbol)??null,oiTrend:oiTrend(symbol),openInterest:state.openInterest.get(symbol)??null,
+  return {symbol,time:Date.now(),...core,levels:prevLevels(getCandles(symbol,MACRO_TF)),openInterest:state.openInterest.get(symbol)??null,
     range4h:expectedRange(getCandles(symbol,'1H'),core.price,4),range24h:expectedRange(getCandles(symbol,'1H'),core.price,24)};
 }
 
@@ -294,7 +297,13 @@ function paperOpen(entry,sl){
   const risk=eq*PAPER_RISK, qty=risk/dist, notional=qty*entry;
   return {risk:+risk.toFixed(4),qty,notional:+notional.toFixed(2),fees:+(notional*(PAPER_FEE+PAPER_SLIP)*2).toFixed(4)};
 }
+// Erkən mənfəət: hədəfi gözləmədən, komissiyadan sonra qazanc varsa bağla (stop və hədəf qüvvədə qalır)
+const EARLY_CLOSE = String(process.env.EARLY_CLOSE || 'true').toLowerCase() === 'true';
+const EARLY_AFTER_MIN = Number(process.env.EARLY_AFTER_MIN || 5);
+const EARLY_MIN_NET = Number(process.env.EARLY_MIN_NET_PCT || 0.2) / 100;   // komissiyadan sonra, mövqe həcminə görə
+const COST = 2*(PAPER_FEE+PAPER_SLIP);
 function resolveTracked(){
+  const early=[];
   const now=Date.now();
   for(const t of state.tracked){
     if(t.status!=='open') continue;
@@ -311,10 +320,18 @@ function resolveTracked(){
       if(hitTP2){res='TP2';break;}
       if(hitTP1){ tp1Seen=true; t.tp1Hit=true; }
     }
-    if(res){ t.status='closed'; t.result=res; t.r=res==='TP2'?2:(res==='SL'?-1:0); t.closedAt=now; }
+    const d=long?1:-1, slDist=Math.abs(t.entry-t.sl)/t.entry;
+    if(!res&&EARLY_CLOSE&&now-t.t>=EARLY_AFTER_MIN*60000){
+      const last=getCandles(t.symbol,'5m').at(-1);
+      if(last&&last.t+300000>t.t&&d*(last.c-t.entry)/t.entry-COST>=EARLY_MIN_NET){ res='KAR'; t.exit=last.c; early.push(t); }
+    }
+    if(res){ t.status='closed'; t.result=res; t.closedAt=now;
+      t.r=res==='TP2'?2:res==='SL'?-1:res==='KAR'?+(d*(t.exit-t.entry)/t.entry/slDist).toFixed(3):0;
+      t.net=+(((res==='BE'?0:t.r*slDist)-COST)*100).toFixed(3); }   // komissiyadan sonra, %
     else if(now-t.t>TRACK_EXPIRE_H*3600000){ t.status='expired'; t.result='EXP'; t.r=0; t.closedAt=now; }
     if(t.status!=='open'&&t.paper&&t.pnl==null) t.pnl=+(t.r*t.paper.risk-t.paper.fees).toFixed(4);
   }
+  return early;
 }
 function computePaper(){
   const P=state.tracked.filter(t=>t.paper&&t.pnl!=null).sort((a,b)=>a.closedAt-b.closedAt);
@@ -326,15 +343,15 @@ function computePaper(){
 }
 function computeStats(){
   const T=state.tracked, closed=T.filter(t=>t.status==='closed');
-  const agg=(arr)=>{ const w=arr.filter(t=>t.result==='TP2').length,l=arr.filter(t=>t.result==='SL').length,n=arr.length,dec=w+l;
-    return {n,wins:w,losses:l,be:n-dec,winRate:dec?+(w/dec*100).toFixed(1):null,expR:n?+((w*2-l)/n).toFixed(2):null}; };
+  const agg=(arr)=>{ const w=arr.filter(t=>t.result==='TP2'||t.result==='KAR').length,l=arr.filter(t=>t.result==='SL').length,n=arr.length,dec=w+l;
+    return {n,wins:w,losses:l,be:n-dec,winRate:dec?+(w/dec*100).toFixed(1):null,expR:n?+(arr.reduce((s,t)=>s+(t.r||0),0)/n).toFixed(2):null}; };
   const all=agg(closed);
   const byGrade={},bySymbol={};
   for(const t of closed){ (byGrade[t.grade]=byGrade[t.grade]||[]).push(t); (bySymbol[t.symbol]=bySymbol[t.symbol]||[]).push(t); }
   let eq=0; const curve=closed.slice().sort((a,b)=>a.closedAt-b.closedAt).map(t=>{eq+=t.r;return {t:t.closedAt,r:+eq.toFixed(2)};});
   return {
     total:T.length,open:T.filter(t=>t.status==='open').length,expired:T.filter(t=>t.status==='expired').length,
-    closed:closed.length,wins:all.wins,losses:all.losses,be:all.be,winRate:all.winRate,expectancyR:all.expR,totalR:+eq.toFixed(2),
+    closed:closed.length,netPct:+closed.reduce((s,t)=>s+(t.net||0),0).toFixed(2),early:closed.filter(t=>t.result==='KAR').length,wins:all.wins,losses:all.losses,be:all.be,winRate:all.winRate,expectancyR:all.expR,totalR:+eq.toFixed(2),
     breakEvenWinRate:33.3,sampleOk:closed.length>=30,
     last20:agg(closed.slice(-20)),
     byGrade:Object.fromEntries(Object.entries(byGrade).map(([k,v])=>[k,agg(v)])),
@@ -573,18 +590,20 @@ const big=createBigNotifier({send:sendTelegram,signalOf:bigOf,onChange:()=>saveS
 // Deriv DEMO hesabında CALL/PUT. Açar yalnız Railway Variables-da saxlanılır, loga yazılmır.
 const derivDemo=createDerivDemo({token:process.env.DERIV_TOKEN||'',appId:process.env.DERIV_TRADE_APP_ID||'',send:sendTelegram,onChange:()=>saveState()});
 
-// Test sistemi: analiz hamısında eyni, hər müddətin yalnız öz açılış və bağlanış vaxtı var
+// Test sistemi: hər müddətin öz analizi, öz açılışı, öz bağlanışı
 const planner=createPlanner({
-  analyzeFrame:(symbol,tf,now)=>frame30(getCandles,symbol,now),   // test də Radar ilə eyni analizdir
+  analyzeFrame:(symbol,tf,now)=>frame30(getCandles,symbol,now),   // vaxtlı testlər: 30m·1H·4H·7g analizi
   levelsOf:symbol=>prevLevels(getCandles(symbol,MACRO_TF)),
-  bigOf:(symbol,now)=>bigOf(symbol,now).side,   // 30m·1H·4H·1W
+  bigOf:(symbol,now)=>bigOf(symbol,now).side,
   start:(...a)=>quick.start(...a),cost:2*(PAPER_FEE+PAPER_SLIP),onError:e=>{state.lastError='planner: '+e.message;}
 });
 
 async function scan(){
   if(!state.scannerEnabled)return;
   if(TRADING_ENABLED) await checkDailyLossLimit();
-  try{ resolveTracked(); }catch(e){ state.lastError='resolveTracked: '+e.message; }
+  try{
+    for(const t of resolveTracked()) await sendTelegram(`💰 <b>BAĞLA: ${prettySymbol(t.symbol)} ${t.signal}</b>\nGiriş <code>${fmt(t.entry)}</code> → indi <code>${fmt(t.exit)}</code>\nKomissiyadan sonra: <b>+${t.net.toFixed(2)}%</b> (leveragesiz)\nƏllə açmısınızsa, bağlayın.`);
+  }catch(e){ state.lastError='resolveTracked: '+e.message; }
   try{ trader.resolve(getCandles); }catch(e){ state.lastError='trader: '+e.message; }
   if(QUICK_TEST)planner.run(activeSymbols).then(()=>saveState()).catch(e=>{state.lastError='planner: '+e.message;});
   derivDemo.run().catch(e=>{state.lastError='deriv: '+e.message;});
@@ -615,7 +634,7 @@ async function scan(){
       state.lastSignalAt.set(symbol,now);
       await sendTelegram(signalMessage(r),{reply_markup:signalKeyboard(r,id)});
       saveState();
-      trader.tryOpen(symbol,r);
+      if(passesFilter(r,r.signal,60))trader.tryOpen(symbol,r);
       if(r.confidence>=MIN_CONFIDENCE&&AUTO_TRADE&&TRADING_ENABLED){
         try{const openPos=await getOpenPositions();if(openPos.length<MAX_OPEN_POSITIONS)await executeTrade(symbol,r);}
         catch(e){state.lastError='auto-trade: '+e.message;await sendTelegram(`⚠️ Auto-trade icra olunmadı (${prettySymbol(symbol)}): ${e.message}`);}
@@ -748,7 +767,7 @@ async function handleTelegram(cmd){
   }
   if(name==='/stats'){
     const st=computeStats(), p=st.paper;
-    return sendTelegram([LN,'📊 <b>REAL NƏTİCƏLƏR</b>',LN,`Bağlanıb: <b>${st.closed}</b>  ·  ✅ ${st.wins}  ❌ ${st.losses}  ➖ ${st.be}`,`Uğur faizi: <b>${st.winRate==null?'–':st.winRate+'%'}</b>  (başa-baş 33.3%)`,`Gözlənti: <b>${st.expectancyR==null?'–':st.expectancyR+'R'}</b>  ·  Cəmi: <b>${st.totalR}R</b>`,
+    return sendTelegram([LN,'📊 <b>REAL NƏTİCƏLƏR</b>',LN,`Bağlanıb: <b>${st.closed}</b>  ·  ✅ ${st.wins}  ❌ ${st.losses}  ➖ ${st.be}`,`Uğur faizi: <b>${st.winRate==null?'–':st.winRate+'%'}</b>  ·  💰 erkən: ${st.early}`,`Komissiyadan sonra cəmi: <b>${st.netPct>=0?'+':''}${st.netPct}%</b>`,`Gözlənti: <b>${st.expectancyR==null?'–':st.expectancyR+'R'}</b>  ·  Cəmi: <b>${st.totalR}R</b>`,
       p.enabled?`${SN}\n📒 Paper hesab: <b>${p.equity}</b> USDT (${p.pnl>=0?'+':''}${p.pnlPct}%)  ·  maks. çəkilmə ${p.maxDrawdownPct}%`:'',st.sampleOk?'':'⚠️ <i>Nümunə 30-dan azdır — hələ etibarlı deyil.</i>',LN].filter(Boolean).join('\n'));
   }
   if(name==='/mute'){ const s=(args[0]||'').toUpperCase(); if(!s) return sendTelegram('İstifadə: /mute BTC-USDT-SWAP'); state.muted.set(s,Date.now()+MUTE_HOURS*3600000); saveState(); return sendTelegram(`🔕 ${prettySymbol(s)} ${MUTE_HOURS} saat susdurulub.`); }

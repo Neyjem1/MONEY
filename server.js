@@ -12,6 +12,7 @@ import { createTrader } from './trader.js';
 import { indicatorVotes } from './indicators.js';
 import { createBigNotifier, bigSignal } from './bigsignal.js';
 import { createDerivDemo } from './derivdemo.js';
+import { createBinaryRadar } from './binradar.js';
 
 const PORT = Number(process.env.PORT || 8787);
 const OKX_BASE = 'https://www.okx.com';
@@ -842,6 +843,8 @@ app.get('/api/binary/scan',async(req,res)=>{
   if(!binOk()) return res.status(429).json({error:'Çox sorğu — bir az gözlə'});
   try{ res.json(await binaryScan(String(req.query.q||'').slice(0,40),String(req.query.tf||'5m'))); }catch(e){ res.status(400).json({error:e.message}); }
 });
+const binRadar=createBinaryRadar();
+app.get('/api/binary/radar',async(req,res)=>{ try{ res.json(await binRadar()); }catch(e){ res.status(502).json({error:e.message}); } });
 app.get('/api/binary/watch',async(req,res)=>{
   if(!binOk()) return res.status(429).json({error:'Çox sorğu — bir az gözlə'});
   try{ res.json(await binaryWatch(String(req.query.tf||'5m'))); }catch(e){ res.status(400).json({error:e.message}); }

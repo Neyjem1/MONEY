@@ -260,6 +260,19 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
 
   <!-- ===== İKİLİ OPSİON ===== -->
   <section class="tab" id="tab-ikili">
+        <h2>📡 İkili radar <span class="sub" id="brSub">1s · 4s · 1g · 1hf</span></h2>
+    <div class="glass radar-box">
+      <canvas id="binRadar" width="820" height="820" style="width:100%;max-width:410px;aspect-ratio:1"></canvas>
+    </div>
+    <div class="card" id="brRows" style="margin-top:10px"><span class="mut">Yüklənir…</span></div>
+    <div class="note">Mərkəzə yaxın nöqtə daha güclü meyildir, ehtimal deyil. ● demo əməliyyat açılan indekslər.</div>
+    <h2>🎯 İkili opsion <span class="sub">Deriv demo · $10 · 5 tik</span></h2>
+    <div style="display:flex;gap:8px;margin-bottom:10px">
+      <button class="btn" id="dvA" style="flex:1">📋 Əməliyyatlar</button>
+      <button class="btn" id="dvB" style="flex:1">💰 Qazanc / İtki</button>
+    </div>
+    <div id="dvBody"><div class="card mut">Yüklənir…</div></div>
+    <div class="note">Synthetic indekslər təsadüfi generatorla yaranır. Yalnız demo hesab.</div>
     <h2>İkili opsion <span class="sub">Deriv · CALL / PUT</span></h2>
     <div class="card">
       <div class="bin-in"><input class="in" id="binQ" placeholder="Cüt yaz: usd cad, eur usd, btc, xau, vol 100" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn gold" id="binGo">SKAN ET</button></div>
@@ -293,13 +306,6 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
     <h2>🎓 Treyder rejimi <span class="sub">virtual $1000</span></h2>
     <div class="card" id="trBox"><span class="mut">Yüklənir…</span></div>
     <div class="note">1% risk · stop + 2 qat hədəf · ən çox 3 mövqe.</div>
-    <h2>🎯 İkili opsion <span class="sub">Deriv demo · $10 · 5 tik</span></h2>
-    <div style="display:flex;gap:8px;margin-bottom:10px">
-      <button class="btn" id="dvA" style="flex:1">📋 Əməliyyatlar</button>
-      <button class="btn" id="dvB" style="flex:1">💰 Qazanc / İtki</button>
-    </div>
-    <div id="dvBody"><div class="card mut">Yüklənir…</div></div>
-    <div class="note">Synthetic indekslər təsadüfi generatorla yaranır. Yalnız demo hesab.</div>
     <h2>Vaxtlı test <span class="sub">coinlər · virtual pul</span></h2>
     <div style="display:flex;gap:6px;margin-bottom:8px" id="qHolds">
       <button class="btn" data-m="5" style="flex:1">5 dəq</button>
@@ -431,8 +437,8 @@ function setTab(t){
   if(t==='movqe') loadPositions();
   if(t==='radar') requestAnimationFrame(loop);
   if(t==='stat') renderStats();
-  if(t==='quick'){ loadQuick(); loadDeriv(); }
-  if(t==='ikili') binInit();
+  if(t==='quick') loadQuick();
+  if(t==='ikili'){ binInit(); loadDeriv(); loadBinRadar(); requestAnimationFrame(brLoop); }
   if(t!=='ikili') binLiveStop();
 }
 setInterval(()=>{ $('clock').textContent=new Date().toLocaleTimeString('az-AZ'); },1000);
@@ -459,6 +465,35 @@ function renderTrader(d){
     d.open.map(p=>r(`⏱ ${esc(short(p.symbol))} ${esc(p.side)}`,`stop ${fp(p.sl)} · hədəf ${fp(p.tp)}`)).join('')+
     d.history.slice(0,10).map(t=>r(`${t.pnl>0?'✅':'❌'} ${esc(short(t.symbol))} ${esc(t.side)} · ${esc(t.reason)}`,`<span class="${tone(t.pnl)}">${money(t.pnl)}</span>`)).join('');
 }
+/* ---------- ikili radar ---------- */
+let brList=[], brRaf=0;
+async function loadBinRadar(){
+  try{ const d=await api('/api/binary/radar',{},45000); brList=d.list; renderBinRows(); }
+  catch(e){ $('brRows').innerHTML='<span class="mut">Radar alınmadı: '+esc(e.message)+'</span>'; }
+}
+function renderBinRows(){
+  const side=x=>x.side==='LONG'?'<span style="color:var(--long)">CALL</span>':x.side==='SHORT'?'<span style="color:var(--short)">PUT</span>':`<span class="mut">${x.stale?'bazar bağlı':'gözlə'}</span>`;
+  $('brRows').innerHTML=brList.length?brList.map(x=>`<div class="srow"><span>${x.traded?'● ':''}${esc(x.name)} <span class="mut">${Object.values(x.frames).map(d=>d==='LONG'?'↑':d==='SHORT'?'↓':'–').join(' ')}</span></span><b>${x.score} · ${side(x)}</b></div>`).join(''):'<span class="mut">Məlumat yoxdur</span>';
+}
+function drawBinRadar(ts){
+  const cv=$('binRadar'), g=cv.getContext('2d'), C=410, R0=370, sw=(ts/2600)%(Math.PI*2);
+  g.clearRect(0,0,820,820);
+  g.lineWidth=2; g.strokeStyle='rgba(255,255,255,.09)';
+  [.33,.66,1].forEach(f=>{ g.beginPath(); g.arc(C,C,R0*f,0,7); g.stroke(); });
+  for(let k=0;k<30;k++){ const a=sw-k*0.03; g.beginPath(); g.moveTo(C,C); g.arc(C,C,R0,a-0.035,a); g.closePath(); g.fillStyle=`rgba(106,168,255,${0.18*(1-k/30)})`; g.fill(); }
+  brList.forEach((x,i)=>{
+    const a=i/brList.length*Math.PI*2-Math.PI/2, r=R0*(0.92-0.6*Math.min(100,x.score)/100);
+    const px=C+Math.cos(a)*r, py=C+Math.sin(a)*r, fired=x.side!=='WAIT';
+    const col=x.stale?'110,124,150':x.dir==='LONG'?'46,229,157':x.dir==='SHORT'?'255,93,115':'110,124,150';
+    if(fired){ g.beginPath(); g.arc(px,py,24+Math.sin(ts/380+i)*4,0,7); g.fillStyle=`rgba(${col},.18)`; g.fill(); }
+    g.beginPath(); g.arc(px,py,fired?13:9,0,7); g.fillStyle=`rgba(${col},${fired?1:.6})`; g.fill();
+    g.fillStyle='rgba(238,241,246,.9)'; g.font='600 20px Inter,sans-serif'; g.textAlign='center'; g.fillText(x.name,px,py-20);
+  });
+  g.beginPath(); g.arc(C,C,7,0,7); g.fillStyle='#e8c46c'; g.fill();
+}
+function brLoop(ts){ cancelAnimationFrame(brRaf); if(activeTab!=='ikili'||document.hidden) return; drawBinRadar(ts||performance.now()); brRaf=requestAnimationFrame(brLoop); }
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) requestAnimationFrame(brLoop); });
+setInterval(()=>{ if(activeTab==='ikili'){ loadDeriv(); loadBinRadar(); } },30000);
 let dvMoney=false, dvData=null;
 async function loadDeriv(){
   try{ renderDeriv(await api('/api/deriv')); }catch(e){ $('dvBody').innerHTML='<div class="card mut">Məlumat alınmadı</div>'; }
@@ -508,7 +543,7 @@ function renderQuick(d){
     <div class="card" style="margin-top:10px;text-align:center">Xalis nəticə: <b class="${tone(c.n)}" style="font-size:22px">${money(c.n)}</b></div>`;
   $('qMoney').innerHTML=block('Ümumi ('+L.map(l=>l+'x').join(' + ')+')',calc(L))+L.map(l=>block(l+'x · $'+d.margin+' marja',calc([l]))).join('');
 }
-setInterval(()=>{ if(activeTab==='quick'){ loadQuick(); loadDeriv(); } },10000);
+setInterval(()=>{ if(activeTab==='quick') loadQuick(); },10000);
 
 /* ---------- data loading ---------- */
 async function loadAll(){

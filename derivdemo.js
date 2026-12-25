@@ -25,18 +25,25 @@ export function weekly(daily) {
   return out;
 }
 
-// frames: { '1H': şamlar, '4H': ..., '1D': ..., '1W': ... }. Synthetic-də həcm yoxdur, həcm qrupu çıxarılır.
-export function derivSignal(frames, now = Date.now()) {
-  const ms = { '1H': 36e5, '4H': 144e5, '1D': 864e5, '1W': 6048e5 }, dirs = [];
+// frames: { '1H': şamlar, '4H': ..., '1D': ..., '1W': ... }. Deriv-də həcm yoxdur, həcm qrupu çıxarılır.
+// score 0..100: indikatorların bir tərəfə nə qədər güclü meyl etdiyi (ehtimal deyil)
+export function derivAnalysis(frames, now = Date.now()) {
+  const ms = { '1H': 36e5, '4H': 144e5, '1D': 864e5, '1W': 6048e5 }, dirs = {}, shares = [];
   for (const [tf, len] of Object.entries(ms)) {
     const votes = indicatorVotes((frames[tf] || []).filter(c => c.t + len <= now), 30);
     if (!votes) continue;
     delete votes.volume;
-    dirs.push(direction(votes));
+    dirs[tf] = direction(votes);
+    const v = Object.values(votes).flatMap(g => Object.values(g)).filter(x => x !== 0);
+    if (v.length) shares.push(v.filter(x => x > 0).length / v.length);
   }
-  const long = dirs.filter(x => x === 'LONG').length, short = dirs.filter(x => x === 'SHORT').length;
-  return long >= 3 && !short ? 'LONG' : short >= 3 && !long ? 'SHORT' : 'WAIT';
+  const d = Object.values(dirs);
+  const long = d.filter(x => x === 'LONG').length, short = d.filter(x => x === 'SHORT').length;
+  const side = long >= 3 && !short ? 'LONG' : short >= 3 && !long ? 'SHORT' : 'WAIT';
+  const up = shares.length ? shares.reduce((a, b) => a + b, 0) / shares.length : 0.5;
+  return { side, dir: up > 0.5 ? 'LONG' : up < 0.5 ? 'SHORT' : null, score: Math.round(Math.abs(up - 0.5) * 200), frames: dirs };
 }
+export const derivSignal = (frames, now) => derivAnalysis(frames, now).side;
 
 export function createDerivDemo({ token, appId, send, stake = 10, ticks = 5, everyMin = 5, fetchFn = fetch, Socket = WebSocket, timeoutMs = 20000, onChange = () => {} }) {
   const empty = () => ({ count: 0, wins: 0, losses: 0, total: 0, gain: 0, loss: 0 });

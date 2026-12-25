@@ -1,8 +1,8 @@
 // Vaxtlı test rejimi (5 dəq / 15 dəq / 1 saat / 4 saat) — YALNIZ VİRTUAL PUL. Birjaya heç bir order göndərmir.
 import { voteCheck } from './indicators.js';
 
-export const HOLDS = [5, 15, 60, 240];
-export const holdLabel = m => (m < 60 ? `${m} dəq` : `${m / 60} saat`);
+export const HOLDS = [0, 15, 60, 240]; // 0 = əl ilə bağlanan (vaxt limiti yoxdur)
+export const holdLabel = m => (m === 0 ? 'Əl ilə' : m < 60 ? `${m} dəq` : `${m / 60} saat`);
 
 // Ötən (bağlanmış) günlük şam və ötən təqvim ayının bağlanışı. OKX-un günlük şamı UTC+8 ilə açılır.
 export function prevLevels(daily, now = Date.now()) {
@@ -63,7 +63,7 @@ export function createPlanner({ analyzeFrame, levelsOf, start, holds = HOLDS, to
     busy = true;
     try {
       for (const min of holds) {
-        const bucket = Math.floor((now - delayMs) / (min * 60000));
+        const bucket = Math.floor((now - delayMs) / ((min || 5) * 60000)); // əl ilə: hər 5 dəqiqədə yeni siqnal axtarılır
         if (last[min] === bucket) continue;
         const found = [];
         let ready = 0;
@@ -92,7 +92,7 @@ export function createPlanner({ analyzeFrame, levelsOf, start, holds = HOLDS, to
   return { run, dump, restore, reset };
 }
 
-export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], holds = HOLDS, fee = 0.0005, slip = 0.0003, account = 1000, gapMs = 1100, lateMs = 60000, onChange = () => {} }) {
+export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], holds = HOLDS, fee = 0.0005, slip = 0.0003, account = 1000, gapMs = 1100, lateMs = 60000, maxManual = 10, onChange = () => {} }) {
   const open = new Map(); // "simvol|dəqiqə" -> açıq test
   const empty = () => ({ count: 0, wins: 0, losses: 0, total: Object.fromEntries(levs.map(l => [l, 0])) });
   const stats = Object.fromEntries(holds.map(m => [m, empty()])); // hər müddətin ayrıca skoru
@@ -147,7 +147,8 @@ export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], h
   };
 
   async function start(symbol, side, min = null, strong = false) {
-    const free = holds.filter(m => (min == null || m === min) && !open.has(`${symbol}|${m}`));
+    const manualFull = [...open.values()].filter(p => p.min === 0).length >= maxManual;
+    const free = holds.filter(m => (min == null || m === min) && !open.has(`${symbol}|${m}`) && !(m === 0 && manualFull));
     if (!free.length) return false;
     for (const m of free) open.set(`${symbol}|${m}`, { symbol, side, min: m }); // yeri tut
     let entry = null, err = 'qiymət alınmadı';
@@ -162,8 +163,8 @@ export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], h
       const key = `${symbol}|${m}`;
       const filtered = strong;
       const acc = hasMargin(m);
-      open.set(key, { symbol, side, min: m, entry, t: now, closeAt: now + m * 60000, filtered, acc });
-      schedule(key, m * 60000);
+      open.set(key, { symbol, side, min: m, entry, t: now, closeAt: m ? now + m * 60000 : null, filtered, acc });
+      if (m) schedule(key, m * 60000);
       say(`🧪 <b>AÇILDI · ${holdLabel(m)}</b>${filtered ? ' ⭐' : ''}\n${side} ${symbol} · <code>${entry}</code> · $${margin} · ${levs.map(l => l + 'x').join('/')}`);
     }
     onChange();
@@ -172,15 +173,18 @@ export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], h
 
   async function close(key, attempt = 1) {
     const p = open.get(key);
-    if (!p) return;
+    if (!p || !p.entry) return false;
     let exit = null;
     try { exit = await getPrice(p.symbol); } catch (e) { /* təkrar yoxlanacaq */ }
+    if (open.get(key) !== p) return false; // artıq bağlanıb (məs. düyməyə iki dəfə basılıb)
     if (!(exit > 0)) {
+      if (!p.min) return false; // əl ilə: açıq qalır, yenidən basmaq olar
       if (attempt < 5) return void timers.set(key, setTimeout(() => close(key, attempt + 1), 10000));
       open.delete(key);
       onChange();
       return say(`⚠️ ${p.symbol} (${holdLabel(p.min)}): bağlanış qiyməti alınmadı, hesaba daxil edilmədi.`);
     }
+    clearTimeout(timers.get(key));
     open.delete(key);
     const move = (p.side === 'LONG' ? 1 : -1) * (exit / p.entry - 1);
     const s = stats[p.min];
@@ -202,7 +206,10 @@ export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], h
     history = history.slice(0, 2000);
     onChange();
     say(`🏁 <b>BAĞLANDI · ${holdLabel(p.min)}</b>${p.filtered ? ' ⭐' : ''}\n${p.side} ${p.symbol}  (${(move * 100).toFixed(2)}%)\n${lines.join(' · ')}`);
+    return true;
   }
+
+  const closeNow = (symbol, min) => close(`${symbol}|${min}`);
 
   function line(m) {
     const s = stats[m];
@@ -217,22 +224,23 @@ export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], h
 
   function restore(d) {
     if (!d || d.v !== 2 || !Array.isArray(d.history)) return; // köhnə sistemin skorları götürülmür: 0-dan
-    history = d.history.map(h => ({ ...h, min: h.min || 5 }));
+    history = d.history.map(h => ({ ...h, min: h.min ?? 5 }));
     Object.assign(extra, d.extra || {});
     for (const k of Object.keys(extra)) if (k.startsWith('ikili')) delete extra[k];
     for (const m of holds) {
       const s = d.stats?.[m];
       if (s) stats[m] = { ...empty(), ...s };
     }
-    for (const p of d.open || []) {
+    for (let p of d.open || []) {
+      if (p.min === 5) p = { ...p, min: 0, closeAt: null }; // açıq 5 dəq testləri əl ilə rejimə keçir
       const key = `${p.symbol}|${p.min}`;
       if (!holds.includes(p.min) || open.has(key)) continue;
-      if (Date.now() - p.closeAt > lateMs) { // vaxtında bağlana bilməyib: yanlış qiymətlə hesablamırıq
+      if (p.min && Date.now() - p.closeAt > lateMs) { // vaxtında bağlana bilməyib: yanlış qiymətlə hesablamırıq
         say(`⚠️ ${p.symbol} (${holdLabel(p.min)}): server sönülü olduğu üçün hesaba daxil edilmədi.`);
         continue;
       }
       open.set(key, p);
-      schedule(key, p.closeAt - Date.now());
+      if (p.min) schedule(key, p.closeAt - Date.now());
     }
   }
 
@@ -244,5 +252,5 @@ export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], h
     history
   });
 
-  return { start, reset, summary, dump, restore, data };
+  return { start, closeNow, reset, summary, dump, restore, data };
 }

@@ -61,6 +61,13 @@ export function createTrader({ send, start = 1000, riskPct = 0.01, maxOpen = 3, 
     }
   }
 
+  function closeNow(symbol, price, now = Date.now()) {
+    const p = open.find(x => x.symbol === symbol);
+    if (!p || !(price > 0)) return false;
+    finish(p, price, 'ƏL İLƏ', now);
+    return true;
+  }
+
   function summary() {
     roll(Date.now());
     return `🎓 <b>Treyder hesabı</b>: $${equity.toFixed(2)} (${usd(equity - start)})\n${stats.count} əməliyyat · ✅ ${stats.wins} ❌ ${stats.losses} · açıq ${open.length}\nBu gün: ${usd(today.pnl)} · stop ${today.stops}`;
@@ -84,5 +91,5 @@ export function createTrader({ send, start = 1000, riskPct = 0.01, maxOpen = 3, 
   }
   const data = () => { roll(Date.now()); return { start, equity: +equity.toFixed(2), open, history, stats, today }; };
 
-  return { tryOpen, resolve, reset, summary, dump, restore, data };
+  return { tryOpen, closeNow, resolve, reset, summary, dump, restore, data };
 }

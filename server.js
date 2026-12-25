@@ -585,7 +585,7 @@ async function executeTrade(symbol,r){
   return res;
 }
 
-// 5 dəq / 15 dəq / 1 saat / 4 saat virtual test (real order YOXDUR). Söndürmək üçün QUICK_TEST=false
+// Əl ilə / 15 dəq / 1 saat / 4 saat virtual test (real order YOXDUR). Söndürmək üçün QUICK_TEST=false
 const QUICK_TEST=!/^(0|false|off)$/i.test(process.env.QUICK_TEST||'true');
 const quick=createQuickTest({getPrice:getTickerPrice,send:sendTelegram,fee:PAPER_FEE,slip:PAPER_SLIP,onChange:()=>saveState()});
 
@@ -880,7 +880,20 @@ app.get('/api/binary/watch',async(req,res)=>{
 });
 app.get('/api/binary/symbols',async(req,res)=>{ try{ const r=await resolveSymbol(String(req.query.q||'').slice(0,40)); res.json({best:r.best,alternatives:r.alternatives}); }catch(e){ res.status(400).json({error:e.message}); } });
 app.get('/api/radar',(req,res)=>res.json({time:Date.now(),min:MIN_SIGNAL_RADAR,list:radarList()}));
-app.get('/api/quick',(req,res)=>res.json(quick.data()));
+app.get('/api/quick',async(req,res)=>{
+  const d=quick.data();
+  d.open=await Promise.all(d.open.map(async o=>{ if(o.min) return o; let price=null; try{ price=await getTickerPrice(o.symbol); }catch{} return {...o,price}; }));
+  res.json(d);
+});
+app.post('/api/quick/close',requireAdmin,async(req,res)=>{
+  const ok=await quick.closeNow(String(req.body.symbol||'').toUpperCase(),Number(req.body.min));
+  ok?res.json({ok:true}):res.status(400).json({error:'Bağlanmadı: əməliyyat tapılmadı və ya qiymət alınmadı'});
+});
+app.post('/api/trader/close',requireAdmin,async(req,res)=>{
+  const symbol=String(req.body.symbol||'').toUpperCase();
+  let price=null; try{ price=await getTickerPrice(symbol); }catch{}
+  trader.closeNow(symbol,price)?res.json({ok:true}):res.status(400).json({error:'Bağlanmadı: mövqe tapılmadı və ya qiymət alınmadı'});
+});
 app.get('/api/deriv',(req,res)=>res.json(derivDemo.data()));
 app.get('/api/trader',(req,res)=>res.json(trader.data()));
 app.get('/api/stats',(req,res)=>res.json(computeStats()));

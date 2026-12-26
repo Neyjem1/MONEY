@@ -670,7 +670,7 @@ async function scan(){
       state.lastSignalAt.set(symbol,now);
       await sendTelegram(signalMessage(r),{reply_markup:signalKeyboard(r,id)});
       saveState();
-      trader.tryOpen(symbol,r);   // Treyder göndərilən hər siqnalı götürür (ən çox 3 mövqe)
+      trader.tryOpen(symbol,r);   // Treyder göndərilən hər siqnalı götürür (ən çox TRADER_MAX_OPEN mövqe, default 10)
       if(r.confidence>=MIN_CONFIDENCE&&AUTO_TRADE&&TRADING_ENABLED){
         try{const openPos=await getOpenPositions();if(openPos.length<MAX_OPEN_POSITIONS)await executeTrade(symbol,r);}
         catch(e){state.lastError='auto-trade: '+e.message;await sendTelegram(`⚠️ Auto-trade icra olunmadı (${prettySymbol(symbol)}): ${e.message}`);}

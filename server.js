@@ -11,6 +11,7 @@ import { createQuickTest, createPlanner, prevLevels } from './quicktest.js';
 import { frame30 } from './coinradar.js';
 import { councilVote } from './council.js';
 import { createTrader } from './trader.js';
+import { createManual } from './manual.js';
 import { createBigNotifier, bigSignal } from './bigsignal.js';
 import { createDerivDemo } from './derivdemo.js';
 import { createBinaryRadar } from './binradar.js';
@@ -178,6 +179,7 @@ function saveState(){
     quick: quick.dump(),
     planner: planner.dump(),
     trader: trader.dump(),
+    manual: manual.dump(),
     big: big.dump(),
     deriv: derivDemo.dump()
   };
@@ -199,6 +201,7 @@ async function loadState(){
   quick.restore(d.quick);
   if(d.quick?.v===2) planner.restore(d.planner);
   trader.restore(d.trader);
+  manual.restore(d.manual);
   big.restore(d.big||d.flash);
   derivDemo.restore(d.deriv);
   if(Array.isArray(d.signals)) state.signals = d.signals.filter(x=>x&&x.id);
@@ -355,7 +358,7 @@ function computePaper(){
 // Bütün nəticələri 0-dan başlat (siqnal statistikası, paper hesab, virtual testlər, Treyder, ikili demo skoru)
 function resetResults(){
   state.signals=[]; state.tracked=[]; state.lastSignalAt.clear();
-  quick.reset(); planner.reset(); trader.reset(); big.reset(); derivDemo.reset();
+  quick.reset(); planner.reset(); trader.reset(); manual.reset(); big.reset(); derivDemo.reset();
   saveState();
 }
 function computeStats(){
@@ -618,12 +621,15 @@ const planner=createPlanner({
   start:(...a)=>quick.start(...a),cost:2*(PAPER_FEE+PAPER_SLIP),onError:e=>{state.lastError='planner: '+e.message;}
 });
 
+const manual=createManual({send:sendTelegram,fee:PAPER_FEE,slip:PAPER_SLIP,onChange:()=>saveState()});
+
 async function scan(){
   if(TRADING_ENABLED) await checkDailyLossLimit();
   try{
     for(const t of resolveTracked()) await sendTelegram(`💰 <b>BAĞLA: ${prettySymbol(t.symbol)} ${t.signal}</b>\nGiriş <code>${fmt(t.entry)}</code> → indi <code>${fmt(t.exit)}</code>\nKomissiyadan sonra: <b>+${t.net.toFixed(2)}%</b> (leveragesiz)\nƏllə açmısınızsa, bağlayın.`);
   }catch(e){ state.lastError='resolveTracked: '+e.message; }
   try{ trader.resolve(getCandles); }catch(e){ state.lastError='trader: '+e.message; }
+  try{ manual.resolve(getCandles); }catch(e){ state.lastError='manual: '+e.message; }
   if(!state.scannerEnabled)return;                       // /stop: açıq siqnalların izlənməsi yuxarıda davam edir
   if(QUICK_TEST)planner.run(activeSymbols).then(()=>saveState()).catch(e=>{state.lastError='planner: '+e.message;});
   derivDemo.run().catch(e=>{state.lastError='deriv: '+e.message;});
@@ -911,6 +917,24 @@ app.post('/api/trader/close',requireAdmin,async(req,res)=>{
   const symbol=String(req.body.symbol||'').toUpperCase();
   let price=null; try{ price=await getTickerPrice(symbol); }catch{}
   trader.closeNow(symbol,price)?res.json({ok:true}):res.status(400).json({error:'Bağlanmadı: mövqe tapılmadı və ya qiymət alınmadı'});
+});
+// Əl ilə virtual əməliyyat (birjaya order getmir)
+const tickerOrNull=async s=>{ try{ return await getTickerPrice(s); }catch{ return null; } };
+app.get('/api/manual',async(req,res)=>{
+  const d=manual.data();
+  d.open=await Promise.all(d.open.map(async p=>manual.live(p,await tickerOrNull(p.symbol))));
+  res.json(d);
+});
+app.post('/api/manual/open',requireAdmin,async(req,res)=>{
+  const symbol=String(req.body.symbol||'').toUpperCase();
+  if(!activeSymbols.includes(symbol))return res.status(400).json({error:'Coin siyahıda yoxdur'});
+  try{ const {side,margin,lev,stopPct}=req.body; res.json({ok:true,pos:manual.add({symbol,side,margin,lev,stopPct,price:await tickerOrNull(symbol)})}); }
+  catch(e){ res.status(400).json({error:e.message}); }
+});
+app.post('/api/manual/close',requireAdmin,async(req,res)=>{
+  const p=manual.find(String(req.body.id||''));
+  if(!p)return res.status(400).json({error:'Mövqe tapılmadı'});
+  manual.close(p.id,await tickerOrNull(p.symbol))?res.json({ok:true}):res.status(400).json({error:'Bağlanmadı: qiymət alınmadı'});
 });
 app.get('/api/deriv',(req,res)=>res.json(derivDemo.data()));
 app.get('/api/trader',async(req,res)=>{

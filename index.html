@@ -209,6 +209,42 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.acts .wide{grid-column:1/-1}
 .toast{position:fixed;left:50%;top:calc(14px + var(--safe-t));transform:translate(-50%,-90px);z-index:99;padding:11px 18px;border-radius:14px;background:#161c28;border:1px solid var(--line2);font-size:13px;transition:.35s;max-width:90vw}
 .toast.on{transform:translate(-50%,0)}
+
+/* ---------- premium görünüş ---------- */
+.logo{border-radius:13px;width:40px;height:40px}
+.card,.tile{background:linear-gradient(160deg,rgba(255,255,255,.065),rgba(255,255,255,.018));box-shadow:0 10px 30px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.05)}
+.card,.tile,.row,.cc,.sig{border-radius:20px}
+h2{color:#c9d0dd}h2::before{content:"";width:3px;height:14px;border-radius:2px;background:linear-gradient(#f6dd96,#a97a28)}
+.btn:active,.row:active,.tb:active,.act:active,.big:active{transform:scale(.97)}
+.hero{position:relative;overflow:hidden;border-radius:28px;padding:22px 20px;margin-top:8px;border:1px solid rgba(232,196,108,.35);
+  background:radial-gradient(420px 220px at 100% 0,rgba(232,196,108,.28),transparent 65%),linear-gradient(150deg,#1b1a14,#0c1018 65%);box-shadow:0 20px 50px rgba(0,0,0,.45)}
+.hero .k{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.hero .v{font:800 40px var(--mono);letter-spacing:-.03em;margin:8px 0 2px}
+.hero .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.hero .two div{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:16px;padding:10px 12px;font-size:11px;color:var(--muted)}
+.hero .two b{display:block;font:700 15px var(--mono);color:var(--text);margin-top:4px}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.big{padding:18px 10px;border-radius:20px;font-weight:800;font-size:17px;letter-spacing:.06em;border:1px solid transparent;transition:.15s}
+.big.long{background:linear-gradient(135deg,#35f0a6,#139a63);color:#03170e;box-shadow:0 10px 28px rgba(46,229,157,.25)}
+.big.short{background:linear-gradient(135deg,#ff7d90,#c92c48);color:#1d0308;box-shadow:0 10px 28px rgba(255,93,115,.25)}
+.big.dim{filter:grayscale(.8);opacity:.38;box-shadow:none}
+.shortcuts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
+.act{display:flex;flex-direction:column;align-items:center;gap:6px;padding:13px 4px;border-radius:18px;border:1px solid var(--line);background:var(--panel);font-size:11px;font-weight:600;color:var(--muted)}
+.act i{font-style:normal;font-size:22px}
+.pos{display:grid;grid-template-columns:1fr auto;gap:6px 12px;padding:14px;border-radius:20px;border:1px solid var(--line);background:var(--panel);margin-bottom:10px}
+.pos.LONG{box-shadow:inset 4px 0 0 var(--long)}.pos.SHORT{box-shadow:inset 4px 0 0 var(--short)}
+.pos .pl{font:800 19px var(--mono);text-align:right}.pos small{color:var(--muted);font-size:11.5px}
+.pick{display:flex;gap:8px;margin:8px 0 12px}.pick button{flex:1;padding:11px 4px;border-radius:13px;border:1px solid var(--line);background:var(--panel);font:700 13px var(--mono);color:var(--muted)}
+.pick button.on{color:#1a1304;background:linear-gradient(135deg,#f6dd96,#c99a3e);border-color:transparent}
+.lbl{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:700}
+select.in{width:100%;background:var(--bg2);border:1px solid var(--line2);color:var(--text);padding:13px 14px;border-radius:14px;font:700 17px var(--font);margin:6px 0 12px;outline:none}
+.chip{white-space:nowrap}
+@media(max-width:420px){#clock{display:none}}
+.tb{font-size:11px}.tb svg{width:22px;height:22px}
+.tb.mid{color:var(--gold);border:1px solid rgba(232,196,108,.45)}.tb.mid.on{color:#1a1304}
+.menu{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:8px 0}
+.menu .act{padding:18px 4px;font-size:12px;position:relative}
+.menu .n{position:absolute;top:8px;right:14px;background:var(--short);color:#fff;font-size:10px;min-width:17px;height:17px;border-radius:9px;display:none;place-items:center;padding:0 4px}
 </style>
 </head>
 <body>
@@ -221,8 +257,44 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
   <div class="banner err" id="errBanner"></div>
   <div class="banner warn" id="newsBanner"></div>
 
+  <!-- ===== ANA ===== -->
+  <section class="tab active" id="tab-ana">
+    <div class="hero">
+      <div class="k">Virtual kapital</div>
+      <div class="v" id="hEq">–</div>
+      <div id="hNet" class="mut">yüklənir…</div>
+      <div class="two"><div>✋ Əl ilə<b id="hMan">–</b></div><div>🎓 Treyder<b id="hTr">–</b></div></div>
+    </div>
+    <div class="duo"><button class="big long" data-go="LONG">▲ LONG AÇ</button><button class="big short" data-go="SHORT">▼ SHORT AÇ</button></div>
+    <div class="shortcuts">
+      <button class="act" data-nav="radar"><i>📡</i>Radar</button><button class="act" data-nav="siqnal"><i>⚡</i>Siqnallar</button>
+      <button class="act" data-nav="stat"><i>📈</i>Nəticə</button><button class="act" data-nav="movqe"><i>💼</i>OKX</button>
+    </div>
+    <h2>Açıq mövqelərim <span class="sub" id="hCnt"></span></h2><div id="hOpen"></div>
+    <h2>Bazarın nəbzi <span class="sub" id="hMood"></span></h2><div class="rows" id="hTop"></div>
+  </section>
+
+  <!-- ===== AÇ ===== -->
+  <section class="tab" id="tab-ac">
+    <h2>Yeni mövqe <span class="sub" id="acFree"></span></h2>
+    <div class="card">
+      <div class="lbl">Coin</div><select class="in" id="acSym"></select>
+      <div class="srow" style="border:0;padding-top:0"><span id="acSig">–</span><b class="mono" id="acPx">–</b></div>
+      <div class="duo" style="margin:4px 0 14px"><button class="big long" id="acL">▲ LONG</button><button class="big short dim" id="acS">▼ SHORT</button></div>
+      <div class="lbl">Məbləğ (virtual $)</div><input class="in" id="acAmt" inputmode="decimal" style="margin-top:6px">
+      <div class="pick" id="acAmts"><button>25</button><button>50</button><button>100</button><button>250</button></div>
+      <div class="lbl">Leverage</div><div class="pick" id="acLev"><button data-v="1">1x</button><button data-v="2">2x</button><button data-v="3">3x</button><button data-v="5">5x</button></div>
+      <div class="lbl">Stop-loss</div><div class="pick" id="acStop"><button data-v="0.8">0.8%</button><button data-v="1.5">1.5%</button><button data-v="3">3%</button><button data-v="5">5%</button></div>
+      <div class="lvl" id="acPrev"></div>
+      <button class="btn gold" id="acGo" style="width:100%;margin-top:12px;padding:16px;font-size:15px">Mövqeni aç</button>
+      <div class="mut" id="acNote" style="font-size:11.5px;text-align:center;margin-top:8px"></div>
+    </div>
+    <h2>Açıq mövqelər</h2><div id="acOpen"></div>
+    <h2>Tarixçə <span class="sub" id="acStat"></span></h2><div class="card" id="acHist"></div>
+  </section>
+
   <!-- ===== RADAR ===== -->
-  <section class="tab active" id="tab-radar">
+  <section class="tab" id="tab-radar">
     <div class="tiles">
       <div class="tile"><div class="k">Aktiv siqnal</div><div class="v gold" id="tSig">–</div><div class="s" id="tSigS">radar ≥ 50 + bütün qapılar</div></div>
       <div class="tile"><div class="k">Radar zonasında</div><div class="v" id="tWatch" style="color:var(--gold)">–</div><div class="s">siqnala yaxınlaşanlar</div></div>
@@ -364,17 +436,23 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
       <ul><li>4H və 1H trend əksinə deyil</li><li>15m eyni istiqamətdə</li><li>5m giriş əksinə deyil</li><li>Bazar trenddədir (ADX ≥ 18)</li><li>Qiymət həddindən artıq uzanmayıb (zirvədə AL yoxdur)</li><li>Qeyri-adi sıçrayış yoxdur</li><li>Stop məsafəsi məntiqlidir</li></ul></details>
     <details><summary>Risk qaydaları</summary><p>Stop −1R, hədəf TP2 +2R. 24 saatdan sonra siqnal real qiymətlə bağlanır. Uğur faizinə yox, komissiyadan sonrakı cəmə baxın. Stop-dan sonra eyni coində 2 saat fasilə var. Heç bir sistem 100% doğru deyil — statistika sekmesindəki real nəticələrə bax.</p></details>
   </section>
+  <!-- ===== DAHA ===== -->
+  <section class="tab" id="tab-menu">
+    <h2>Bütün bölmələr</h2>
+    <div class="menu">
+      <button class="act" data-nav="bazar"><i>📊</i>Bazar</button><button class="act" data-nav="siqnal"><i>⚡</i>Siqnallar<span class="n" id="nSig2"></span></button>
+      <button class="act" data-nav="ikili"><i>🎯</i>İkili</button><button class="act" data-nav="stat"><i>📈</i>Nəticə</button>
+      <button class="act" data-nav="movqe"><i>💼</i>OKX mövqe</button><button class="act" data-nav="ayar"><i>⚙️</i>Ayarlar</button>
+    </div>
+  </section>
 </main>
 
 <nav><div class="bar" id="tabbar">
-  <button class="tb on" data-t="radar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6-6"/></svg>Radar</button>
-  <button class="tb" data-t="bazar"><svg viewBox="0 0 24 24"><path d="M3 20h18M6 16V9M11 16V5M16 16v-5M21 16V8"/></svg>Bazar</button>
-  <button class="tb" data-t="siqnal"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>Siqnal<span class="n" id="nSig"></span></button>
-  <button class="tb" data-t="ikili"><svg viewBox="0 0 24 24"><path d="M4 17l5-5 4 4 7-8"/><path d="M15 8h5v5"/></svg>İkili</button>
-  <button class="tb" data-t="stat"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6"/></svg>Nəticə</button>
+  <button class="tb on" data-t="ana"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg>Ana</button>
+  <button class="tb" data-t="radar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6-6"/></svg>Radar</button>
+  <button class="tb mid" data-t="ac"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Aç</button>
   <button class="tb" data-t="quick"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>Test</button>
-  <button class="tb" data-t="movqe"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>Mövqe</button>
-  <button class="tb" data-t="ayar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 00-2-1.2L14.2 3h-4l-.4 2.6a7 7 0 00-2 1.2l-2.3-.9-2 3.4 2 1.5A7 7 0 005 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-.9a7 7 0 002 1.2l.4 2.6h4l.4-2.6a7 7 0 002-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg>Ayar</button>
+  <button class="tb" data-t="menu"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Daha<span class="n" id="nSig"></span></button>
 </div></nav>
 
 <div class="bd" id="bd"></div>
@@ -388,7 +466,7 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
   <h2>Kontekst</h2><div class="ctx" id="shCtx"></div>
   <div id="shRiskWrap"><h2>Risk kalkulyatoru</h2><div class="card" id="shRisk"></div></div>
   <h2>Qrafik</h2><div class="tg" id="shTg"></div><canvas id="chart" width="1400" height="460"></canvas>
-  <div class="acts" id="shActs"><button class="btn long" id="bLong">LONG AÇ</button><button class="btn short" id="bShort">SHORT AÇ</button><button class="btn wide" id="bClose">Mövqeni bağla</button></div>
+  <div class="acts" id="shActs"><button class="btn long" id="bLong">LONG AÇ</button><button class="btn short" id="bShort">SHORT AÇ</button><button class="btn gold wide" id="bVirt">✋ Virtual mövqe aç</button><button class="btn wide" id="bClose">Mövqeni bağla</button></div>
   <div class="mut" id="shNote" style="font-size:11.5px;margin-top:10px;text-align:center"></div>
 </div>
 <div class="toast" id="toast"></div>
@@ -425,13 +503,13 @@ const dirCol=d=>d==='LONG'?'var(--long)':d==='SHORT'?'var(--short)':'var(--wait)
 
 /* ---------- state ---------- */
 let R={list:[],min:72}, ST=null, SIGS=[], SRV=null, POS=[], BAL=null;
-let lastRadarAt=0, activeTab='radar', rFilter='top', mFilter='all', sheetSym=null, sheetTf='15m', wsOpen=false;
+let lastRadarAt=0, activeTab='ana', rFilter='top', mFilter='all', sheetSym=null, sheetTf='15m', wsOpen=false;
 
 /* ---------- tabs ---------- */
 document.querySelectorAll('.tb').forEach(b=>b.onclick=()=>setTab(b.dataset.t));
 function setTab(t){
   activeTab=t;
-  document.querySelectorAll('.tb').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  document.querySelectorAll('.tb').forEach(b=>b.classList.toggle('on',b.dataset.t===(['ana','radar','ac','quick'].includes(t)?t:'menu')));
   document.querySelectorAll('.tab').forEach(s=>s.classList.toggle('active',s.id==='tab-'+t));
   window.scrollTo({top:0});
   if(t==='bazar') queueSparks();
@@ -439,6 +517,7 @@ function setTab(t){
   if(t==='radar') requestAnimationFrame(loop);
   if(t==='stat') renderStats();
   if(t==='quick') loadQuick();
+  if(t==='ana'||t==='ac') loadManual();
   if(t==='ikili'){ binInit(); loadDeriv(); loadBinRadar(); requestAnimationFrame(brLoop); }
   if(t!=='ikili') binLiveStop();
 }
@@ -522,7 +601,7 @@ document.addEventListener('click',async e=>{
   b.disabled=true;
   try{ await api(b.dataset.close,{method:'POST',headers:{'content-type':'application/json',...authH()},body:JSON.stringify({symbol:b.dataset.s,min:Number(b.dataset.min)})}); toast('Bağlandı'); }
   catch(err){ toast(err.message); b.disabled=false; }
-  loadQuick();
+  loadQuick(); loadManual();
 });
 function markHold(){ document.querySelectorAll('#qHolds button').forEach(b=>b.style.opacity=+b.dataset.m===qMin?1:.5); }
 document.querySelectorAll('#qHolds button').forEach(b=>b.onclick=()=>{ qMin=+b.dataset.m; markHold(); if(qData) renderQuick(qData); });
@@ -592,14 +671,14 @@ function connectWS(){
 }
 
 /* ---------- render: all ---------- */
-function renderAll(){ renderLive(); renderTiles(); renderRows(); renderGrid(); renderSignals(); renderBadge(); renderStats(); renderSettings(); renderPaper(); renderNews(); renderNtf(); layoutBlips(); if(sheetSym) fillSheet(); }
+function renderAll(){ renderLive(); renderTiles(); renderRows(); renderGrid(); renderSignals(); renderBadge(); renderStats(); renderSettings(); renderPaper(); renderNews(); renderNtf(); layoutBlips(); renderHomeTop(); renderAcForm(); if(sheetSym) fillSheet(); }
 function renderLive(){
   const mk=SRV?.wsConnected;
   const d=$('liveDot'); d.className='dot'+(wsOpen&&mk?' on':(wsOpen||mk?' warn':''));
   $('liveTxt').textContent=wsOpen&&mk?'live':(wsOpen?'bazar yoxdur':'offline');
   $('subline').textContent=`RADAR · ${R.list.length} coin · `+(lastRadarAt?'yeniləndi '+new Date(lastRadarAt).toLocaleTimeString('az-AZ'):'yüklənir…');
 }
-function renderBadge(){ const n=SIGS.filter(s=>s.status==='open').length; const b=$('nSig'); b.textContent=n; b.style.display=n?'grid':'none'; }
+function renderBadge(){ const n=SIGS.filter(s=>s.status==='open').length; ['nSig','nSig2'].forEach(i=>{ const b=$(i); b.textContent=n; b.style.display=n?'grid':'none'; }); }
 
 /* ---------- radar tiles & rows ---------- */
 function renderTiles(){
@@ -850,13 +929,101 @@ function setActs(x){
 }
 $('bLong').onclick=()=>trade('LONG'); $('bShort').onclick=()=>trade('SHORT');
 async function trade(side){
-  if(!confirm(`${short(sheetSym)} üçün ${side} mövqe açılsın?\nBu real pulla əməliyyatdır.`)) return;
+  if(!confirm(`${short(sheetSym)} üçün ${side} mövqe açılsın?\n${SRV?.demo?'OKX DEMO hesabında açılacaq.':'Bu REAL PULLA əməliyyatdır.'}`)) return;
   try{ await api('/api/trade',{method:'POST',headers:{'content-type':'application/json',...authH()},body:JSON.stringify({symbol:sheetSym,side})}); toast('Sifariş göndərildi'); loadPositions(); }catch(e){ toast(e.message); }
 }
 $('bClose').onclick=async()=>{
   if(!confirm(`${short(sheetSym)} mövqeyi bağlansın?`)) return;
   try{ await api('/api/close',{method:'POST',headers:{'content-type':'application/json',...authH()},body:JSON.stringify({symbol:sheetSym})}); toast('Mövqe bağlandı'); loadPositions(); }catch(e){ toast(e.message); }
 };
+
+/* ---------- ana + əl ilə virtual əməliyyat ---------- */
+let MAN=null, TRD=null, acSide='LONG', acSym=LS.get('s13_acsym')||'BTC-USDT-SWAP';
+let acLev=Number(LS.get('s13_lev')||2), acStop=Number(LS.get('s13_stop')||1.5);
+$('acAmt').value=LS.get('s13_amt')||'100';
+const signed=x=>(x>0?'+':'')+Number(x).toFixed(2)+'%';
+const amt=()=>parseFloat($('acAmt').value.replace(',','.'))||0;
+async function loadManual(){
+  const [m,t]=await Promise.allSettled([api('/api/manual'),api('/api/trader')]);
+  if(m.status==='fulfilled') MAN=m.value;
+  if(t.status==='fulfilled') TRD=t.value;
+  renderHome(); renderManual(); renderAcForm();
+}
+function posCard(p,kind){
+  const close=kind==='m'?`data-mclose="${esc(p.id)}"`:`data-close="/api/trader/close" data-s="${esc(p.symbol)}" data-min=""`;
+  return `<div class="pos ${p.side}"><div><b style="font-size:16px">${esc(short(p.symbol))}</b> <span class="badge ${p.side}">${p.side}</span> <small>${kind==='m'?`✋ $${p.margin} · ${p.lev}x`:'🎓 Treyder'}</small></div>
+    <div class="pl ${p.pct==null?'mut':tone(p.pct)}">${p.pct==null?'–':signed(p.pct)}</div>
+    <small>giriş ${fp(p.entry)} · indi ${p.price?fp(p.price):'–'}<br>stop ${fp(p.sl)} · hədəf ${fp(p.tp)}</small>
+    <div style="text-align:right"><b class="${tone(p.pnl||0)}">${p.pnl==null?'':money(p.pnl)}</b><br><button class="btn" ${close} style="padding:6px 16px;margin-top:4px">Bağla</button></div></div>`;
+}
+const none=t=>`<div class="card mut" style="text-align:center">${t}</div>`;
+function renderHome(){
+  if(!MAN&&!TRD){ $('hNet').textContent='Server cavab vermir'; $('hOpen').innerHTML=none('Məlumat alınmadı'); return; }
+  const books=[MAN,TRD].filter(Boolean), eq=books.reduce((s,b)=>s+b.equity,0), start=books.reduce((s,b)=>s+b.start,0);
+  const open=[...(MAN?.open||[]).map(p=>posCard(p,'m')),...(TRD?.open||[]).map(p=>posCard(p,'t'))];
+  const flo=[...(MAN?.open||[]),...(TRD?.open||[])].reduce((s,p)=>s+(p.pnl||0),0), net=eq-start;
+  $('hEq').textContent='$'+eq.toFixed(2);
+  $('hNet').innerHTML=`bağlanmış: <b class="${tone(net)}">${money(net)}</b> · açıq: <b class="${tone(flo)}">${money(flo)}</b>`;
+  $('hMan').textContent=MAN?'$'+MAN.equity.toFixed(2):'–'; $('hTr').textContent=TRD?'$'+TRD.equity.toFixed(2):'–';
+  $('hCnt').textContent=open.length?open.length+' açıq':'';
+  $('hOpen').innerHTML=open.join('')||none('Açıq mövqe yoxdur. LONG və ya SHORT ilə başla.');
+}
+function renderHomeTop(){
+  const L=R.list, lo=L.filter(x=>x.dir==='LONG').length, sh=L.filter(x=>x.dir==='SHORT').length;
+  $('hMood').textContent=L.length?`${lo} LONG · ${sh} SHORT`:'';
+  $('hTop').innerHTML=L.slice(0,4).map(x=>`<div class="row ${x.signal}" data-open="${esc(x.symbol)}"><div class="ring" style="--p:${x.confidence};--c:${x.dir?dirCol(x.dir):'var(--gold)'}"><span>${x.confidence}</span></div><div><div class="coin">${esc(short(x.symbol))}</div><div class="px">$${fp(x.price)}</div></div>${badgeHtml(x)}</div>`).join('')||none('Radar yüklənir…');
+  $('hTop').querySelectorAll('[data-open]').forEach(r=>r.onclick=()=>openSheet(r.dataset.open));
+}
+function renderAcForm(){
+  const sel=$('acSym');
+  if(R.list.length&&document.activeElement!==sel){
+    const syms=R.list.map(x=>x.symbol).sort(); if(!syms.includes(acSym)) acSym=syms[0];
+    sel.innerHTML=syms.map(s=>`<option value="${esc(s)}">${esc(short(s))} / USDT</option>`).join(''); sel.value=acSym;
+  }
+  const x=R.list.find(i=>i.symbol===acSym);
+  $('acPx').textContent=x?'$'+fp(x.price):'–';
+  $('acSig').innerHTML=x?`Radar ${x.confidence} ${x.dir?`· <b style="color:${dirCol(x.dir)}">${x.dir} meyli</b>`:'· istiqamət yoxdur'}`:'–';
+  $('acL').classList.toggle('dim',acSide!=='LONG'); $('acS').classList.toggle('dim',acSide!=='SHORT');
+  [['acLev',acLev],['acStop',acStop],['acAmts',amt()]].forEach(([id,v])=>$(id).querySelectorAll('button').forEach(b=>b.classList.toggle('on',Number(b.dataset.v||b.textContent)===v)));
+  const size=amt()*acLev, cost=size*(MAN?.cost??0.0016);
+  $('acPrev').innerHTML=`<div><span>Mövqe ölçüsü</span><b>$${size.toFixed(0)}</b></div><div><span>Stop-da itki</span><b style="color:var(--short)">−$${Math.min(amt(),size*acStop/100+cost).toFixed(2)}</b></div><div><span>Hədəfdə qazanc</span><b style="color:var(--long)">+$${Math.max(0,size*acStop*2/100-cost).toFixed(2)}</b></div>`;
+  $('acFree').textContent=MAN?`boş balans $${MAN.free.toFixed(2)}`:'';
+  $('acGo').textContent=`${short(acSym)} ${acSide} aç (virtual)`;
+  $('acNote').textContent=getKey()?'Virtual puldur, birjaya order getmir. Komissiya hesablanır.':'Açmaq üçün Daha → Ayarlar-da admin açarını daxil et.';
+}
+function renderManual(){
+  if(!MAN){ $('acOpen').innerHTML=none('Məlumat alınmadı'); $('acHist').innerHTML=''; return; }
+  $('acOpen').innerHTML=MAN.open.map(p=>posCard(p,'m')).join('')||none('Açıq mövqe yoxdur');
+  $('acStat').textContent=`✅ ${MAN.wins} · ❌ ${MAN.losses}`;
+  $('acHist').innerHTML=MAN.history.map(t=>`<div class="srow"><span>${t.pnl>0?'✅':'❌'} ${esc(short(t.symbol))} ${esc(t.side)} ${t.lev}x · ${esc(t.reason)}</span><b class="${tone(t.pnl)}">${money(t.pnl)}</b></div>`).join('')||'<span class="mut">Hələ bağlanmış əməliyyat yoxdur</span>';
+}
+const post=(path,body)=>api(path,{method:'POST',headers:{'content-type':'application/json',...authH()},body:JSON.stringify(body)});
+function goAc(side,sym){ if(side) acSide=side; if(sym){ acSym=sym; $('acSym').blur(); } setTab('ac'); renderAcForm(); }
+document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>setTab(b.dataset.nav));
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>goAc(b.dataset.go));
+$('bVirt').onclick=()=>{ const s=sheetSym, d=curItem()?.dir; closeSheet(); goAc(d,s); };
+$('acSym').onchange=()=>{ acSym=$('acSym').value; LS.set('s13_acsym',acSym); $('acSym').blur(); renderAcForm(); };
+$('acL').onclick=()=>{ acSide='LONG'; renderAcForm(); }; $('acS').onclick=()=>{ acSide='SHORT'; renderAcForm(); };
+$('acAmt').oninput=()=>{ LS.set('s13_amt',$('acAmt').value); renderAcForm(); };
+$('acAmts').querySelectorAll('button').forEach(b=>b.onclick=()=>{ $('acAmt').value=b.textContent; $('acAmt').oninput(); });
+$('acLev').querySelectorAll('button').forEach(b=>b.onclick=()=>{ acLev=Number(b.dataset.v); LS.set('s13_lev',acLev); renderAcForm(); });
+$('acStop').querySelectorAll('button').forEach(b=>b.onclick=()=>{ acStop=Number(b.dataset.v); LS.set('s13_stop',acStop); renderAcForm(); });
+$('acGo').onclick=async()=>{
+  if(!getKey()){ toast('Əvvəlcə admin açarını daxil et'); return setTab('ayar'); }
+  if(!confirm(`${short(acSym)} ${acSide} · $${amt()} · ${acLev}x · stop ${acStop}%\nVirtual mövqe açılsın?`)) return;
+  $('acGo').disabled=true;
+  try{ await post('/api/manual/open',{symbol:acSym,side:acSide,margin:amt(),lev:acLev,stopPct:acStop}); toast('Mövqe açıldı'); }catch(e){ toast(e.message); }
+  $('acGo').disabled=false; loadManual();
+};
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-mclose]'); if(!b||b.disabled) return;
+  if(!getKey()){ toast('Əvvəlcə admin açarını daxil et'); return setTab('ayar'); }
+  if(!confirm('Mövqe indiki qiymətlə bağlansın?')) return;
+  b.disabled=true;
+  try{ await post('/api/manual/close',{id:b.dataset.mclose}); toast('Bağlandı'); }catch(err){ toast(err.message); b.disabled=false; }
+  loadManual();
+});
+setInterval(()=>{ if((activeTab==='ana'||activeTab==='ac')&&!document.hidden) loadManual(); },8000);
 
 /* ---------- şam qrafiki ---------- */
 async function loadChart(){

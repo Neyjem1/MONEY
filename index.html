@@ -362,7 +362,7 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:8px 10px calc(8px 
       <p>Makro 1D · 4H trend · 1H trend · 30m qurulum · 15m qurulum · 5m giriş · həcm/axın · funding · bazar rejimi (ADX). Hər qat çəkilidir; bal 0–100 arasındadır.</p></details>
     <details><summary>7 sərt qapı — biri keçməsə siqnal yoxdur</summary>
       <ul><li>4H və 1H trend əksinə deyil</li><li>15m eyni istiqamətdə</li><li>5m giriş əksinə deyil</li><li>Bazar trenddədir (ADX ≥ 18)</li><li>Qiymət həddindən artıq uzanmayıb (zirvədə AL yoxdur)</li><li>Qeyri-adi sıçrayış yoxdur</li><li>Stop məsafəsi məntiqlidir</li></ul></details>
-    <details><summary>Risk qaydaları</summary><p>Stop −1R, hədəf TP2 +2R. 5 dəqiqədən sonra komissiyadan artıq qazanc varsa, erkən bağlanır; ona görə uğur faizinə yox, komissiyadan sonrakı cəmə baxın. Stop-dan sonra eyni coində 2 saat fasilə var. Heç bir sistem 100% doğru deyil — statistika sekmesindəki real nəticələrə bax.</p></details>
+    <details><summary>Risk qaydaları</summary><p>Stop −1R, hədəf TP2 +2R. 24 saatdan sonra siqnal real qiymətlə bağlanır. Uğur faizinə yox, komissiyadan sonrakı cəmə baxın. Stop-dan sonra eyni coində 2 saat fasilə var. Heç bir sistem 100% doğru deyil — statistika sekmesindəki real nəticələrə bax.</p></details>
   </section>
 </main>
 
@@ -720,6 +720,7 @@ function outcome(s){
   if(s.status==='open') return `<span class="out open">● Açıq${s.tp1Hit?' · TP1 ✓':''}</span>`;
   if(s.status==='closed'&&s.result==='BE') return `<span class="out exp">≈ Başa-baş · 0R</span>`;
   if(s.status==='closed'&&s.result==='KAR') return `<span class="out win">✓ Erkən mənfəət · +${s.r}R</span>`;
+  if(s.status==='closed'&&s.result==='EXP') return `<span class="out exp">⏱ vaxtı bitdi · ${s.r>0?'+':''}${s.r}R</span>`;
   if(s.status==='closed') return s.result==='TP2'?`<span class="out win">✓ TP2 · +2R</span>`:`<span class="out loss">✕ Stop · −1R</span>`;
   if(s.status==='expired') return `<span class="out exp">⏱ vaxtı bitdi</span>`;
   return '';
@@ -765,7 +766,7 @@ function renderStats(){
   $('gradeTbl').innerHTML=tbl(s.byGrade,'Hələ nəticə yoxdur');
   $('symTbl').innerHTML=tbl(s.bySymbol,'Hələ nəticə yoxdur');
   const small=!s.sampleOk;
-  $('statNote').innerHTML=`<b>Dürüst oxu:</b> hər siqnal sonradan yoxlanılır — qiymət əvvəl <b>Stop</b>-a (−1R), yoxsa <b>TP2</b>-yə (+2R) dəyib (5 dəqiqədən sonra qazanc varsa erkən bağlanır). 2:1 nisbətdə başa-baş nöqtəsi ~33%-dir; ondan yuxarı uğur faizi və müsbət gözlənti lazımdır. `+
+  $('statNote').innerHTML=`<b>Dürüst oxu:</b> hər siqnal sonradan yoxlanılır — qiymət əvvəl <b>Stop</b>-a (−1R), yoxsa <b>TP2</b>-yə (+2R) dəyib. Komissiya ilə başa-baş nöqtəsi yuxarıdakı kartda göstərilir; ondan yuxarı uğur faizi və müsbət gözlənti lazımdır. `+
     (small?`İndiki nümunə <b>${s.closed} əməliyyatdır</b> — 30-dan az olduğundan nəticələr hələ etibarlı sayılmaz. Real pulla əvvəl bu rəqəmləri izləmək məsləhətdir.`:`Nümunə ${s.closed} əməliyyatdır. Keçmiş nəticə gələcəyi təmin etmir.`);
   drawCurve();
 }

@@ -604,7 +604,7 @@ const QUICK_TEST=!/^(0|false|off)$/i.test(process.env.QUICK_TEST||'true');
 const quick=createQuickTest({getPrice:getTickerPrice,send:sendTelegram,fee:PAPER_FEE,slip:PAPER_SLIP,onChange:()=>saveState()});
 
 // Treyder rejimi (virtual): yalnız güclü siqnal, stop + 2R hədəf, 1% risk
-const trader=createTrader({send:sendTelegram,fee:PAPER_FEE,slip:PAPER_SLIP,expireH:TRACK_EXPIRE_H,onChange:()=>saveState()});
+const trader=createTrader({send:sendTelegram,maxOpen:Number(process.env.TRADER_MAX_OPEN||10),fee:PAPER_FEE,slip:PAPER_SLIP,expireH:TRACK_EXPIRE_H,onChange:()=>saveState()});
 
 // Böyük siqnal (30m·1H·4H·1W): coin testlərini süzür və dəyişəndə Telegram-a yazır
 const bigOf=(symbol,now)=>bigSignal(getCandles,symbol,now);

@@ -189,7 +189,11 @@ export function buildLevels(raw,side){
   let sl;
   if(side==='LONG'){ const sw=Math.min(...recent.map(x=>x.l))-0.15*av; sl=clamp(sw,price-3*av,price-1.2*av); }
   else{ const sw=Math.max(...recent.map(x=>x.h))+0.15*av; sl=clamp(sw,price+1.2*av,price+3*av); }
-  const risk=Math.abs(price-sl), d=side==='LONG'?1:-1;
+  const d=side==='LONG'?1:-1;
+  // çox dar stop-da komissiya riskin böyük hissəsini yeyir: ən azı MIN_STOP_PCT
+  const minStop=price*Number(globalThis.process?.env?.MIN_STOP_PCT||0.8)/100;
+  if(Math.abs(price-sl)<minStop) sl=price-d*minStop;
+  const risk=Math.abs(price-sl);
   return {price,sl,tp1:price+d*risk,tp2:price+d*2*risk,tp3:price+d*3*risk,rr:2,atr:av,slPct:risk/price*100};
 }
 // Manual giriş (/open və s.) üçün — köhnə ad saxlanılıb

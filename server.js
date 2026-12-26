@@ -49,7 +49,7 @@ function resolveLeverage(symbol, confidence, atrPct){
   let lev = confidenceLeverage(confidence, atrPct);
   const cap = SYMBOL_LEVERAGE_CAP.get(symbol);
   if(cap != null) lev = Math.min(lev, cap); // simvol tavanı həmişə üstünlük təşkil edir (risk aşağı salına bilər, artırıla bilməz)
-  return Math.max(1, Math.round(lev));
+  return Math.max(1, Math.round(Math.min(lev, Number(process.env.MAX_LEVERAGE || 3))));
 }
 const RISK_PER_TRADE = Number(process.env.RISK_PER_TRADE || 0.01);
 const MAX_OPEN_POSITIONS = Number(process.env.MAX_OPEN_POSITIONS || 3);
@@ -69,6 +69,7 @@ const NEWS_WINDOW_MIN = Number(process.env.NEWS_WINDOW_MIN || 30);
 const MUTE_HOURS = Number(process.env.MUTE_HOURS || 4);
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/+$/,''); // məs. https://seymur13-production.up.railway.app
 const SIGNAL_COOLDOWN_MIN = Number(process.env.SIGNAL_COOLDOWN_MIN || 45);
+const WATCH_NOTIFY = String(process.env.WATCH_NOTIFY).toLowerCase() === 'true';
 const CONFIDENCE_STEP = Number(process.env.CONFIDENCE_STEP || 15);
 const MAX_SLIPPAGE_PCT = Number(process.env.MAX_SLIPPAGE_PCT || 0.4); // siqnal qiyməti ilə icra anındakı bazar qiyməti arasında icazə verilən max fərq (%)
 const TELEGRAM_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
@@ -91,7 +92,7 @@ const DEFAULT_SYMBOLS = [
   'LTC-USDT-SWAP','LINK-USDT-SWAP','TAO-USDT-SWAP','TRX-USDT-SWAP','ZEC-USDT-SWAP',
   'AAVE-USDT-SWAP','APT-USDT-SWAP','ARB-USDT-SWAP','DOT-USDT-SWAP','ENA-USDT-SWAP',
   'FIL-USDT-SWAP','HBAR-USDT-SWAP','ICP-USDT-SWAP','NEAR-USDT-SWAP','ONDO-USDT-SWAP',
-  'SHIB-USDT-SWAP','TON-USDT-SWAP'
+  'SHIB-USDT-SWAP','TON-USDT-SWAP','XLM-USDT-SWAP','WLD-USDT-SWAP'
 ];
 // İcazə verilən TAM universum — AUTO_TOP30 belə bu 30 coindən kənara çıxa bilməz.
 const ALLOWED_SYMBOLS = new Set(DEFAULT_SYMBOLS);
@@ -181,10 +182,10 @@ function saveState(){
     deriv: derivDemo.dump()
   };
   if(pgPool){
-    pgPool.query(`INSERT INTO siqnal_state(id,data,updated_at) VALUES(1,$1,now()) ON CONFLICT(id) DO UPDATE SET data=$1, updated_at=now()`,[dump]).catch(()=>{});
+    pgPool.query(`INSERT INTO siqnal_state(id,data,updated_at) VALUES(1,$1,now()) ON CONFLICT(id) DO UPDATE SET data=$1, updated_at=now()`,[dump]).catch(e=>console.error('[state] Postgres yazı xətası, state saxlanmadı:',e.message));
     return;
   }
-  try{ fs.writeFileSync(STATE_FILE, JSON.stringify(dump)); }catch(e){ /* best-effort */ }
+  try{ fs.writeFileSync(STATE_FILE, JSON.stringify(dump)); }catch(e){ console.error('[state] Fayla yazı xətası, state saxlanmadı:',e.message); }
 }
 async function loadState(){
   let d=null;
@@ -300,7 +301,7 @@ function paperOpen(entry,sl){
 }
 // Erkən mənfəət: hədəfi gözləmədən, komissiyadan sonra qazanc varsa bağla (stop və hədəf qüvvədə qalır)
 const COUNCIL_MIN = Number(process.env.COUNCIL_MIN || 7); // 10 treyderdən neçəsi razı olmalıdır (0 = söndürülür)
-const EARLY_CLOSE = String(process.env.EARLY_CLOSE || 'true').toLowerCase() === 'true';
+const EARLY_CLOSE = String(process.env.EARLY_CLOSE || 'false').toLowerCase() === 'true';
 const EARLY_AFTER_MIN = Number(process.env.EARLY_AFTER_MIN || 5);
 const EARLY_MIN_NET = Number(process.env.EARLY_MIN_NET_PCT || 0.2) / 100;   // komissiyadan sonra, mövqe həcminə görə
 const COST = 2*(PAPER_FEE+PAPER_SLIP);
@@ -313,6 +314,7 @@ function resolveTracked(){
     let res=null, tp1Seen=false;
     for(const k of getCandles(t.symbol,'5m')){
       if(k.t+300000<=t.t) continue;                 // siqnaldan əvvəlki şamlar
+      if(k.t>=t.t+TRACK_EXPIRE_H*3600000) break;    // izləmə müddətindən sonrakı şamlar sayılmır
       const partial=k.t<t.t;                        // siqnalın yarandığı şam: yalnız bağlanış qiymətinə baxılır
       const hi=partial?k.c:k.h, lo=partial?k.c:k.l;
       const hitSL=long?lo<=t.sl:hi>=t.sl, hitTP1=long?hi>=t.tp1:lo<=t.tp1, hitTP2=long?hi>=t.tp2:lo<=t.tp2;
@@ -330,8 +332,15 @@ function resolveTracked(){
     if(res){ t.status='closed'; t.result=res; t.closedAt=now;
       t.r=res==='TP2'?2:res==='SL'?-1:res==='KAR'?+(d*(t.exit-t.entry)/t.entry/slDist).toFixed(3):0;
       t.net=+(((res==='BE'?0:t.r*slDist)-COST)*100).toFixed(3); }   // komissiyadan sonra, %
-    else if(now-t.t>TRACK_EXPIRE_H*3600000){ t.status='expired'; t.result='EXP'; t.r=0; t.closedAt=now; }
-    if(t.status!=='open'&&t.paper&&t.pnl==null) t.pnl=+(t.r*t.paper.risk-t.paper.fees).toFixed(4);
+    else if(now-t.t>TRACK_EXPIRE_H*3600000){
+      // vaxtı bitdi: həmin andakı real qiymətlə bağlanır (0 yazılmır)
+      const end=t.t+TRACK_EXPIRE_H*3600000;
+      const c=getCandles(t.symbol,'5m').filter(k=>k.t<end&&k.t+300000>t.t), last=c.at(-1);
+      t.closedAt=now; t.result='EXP';
+      if(last&&last.t+600000>=end){ t.status='closed'; t.exit=last.c; t.r=+(d*(last.c-t.entry)/t.entry/slDist).toFixed(3); t.net=+((t.r*slDist-COST)*100).toFixed(3); }
+      else { t.status='expired'; t.r=0; }           // qiymət datası yoxdur: statistikaya daxil edilmir
+    }
+    if(t.status==='closed'&&t.paper&&t.pnl==null) t.pnl=+(t.r*t.paper.risk-t.paper.fees).toFixed(4);
   }
   return early;
 }
@@ -356,11 +365,12 @@ function computeStats(){
   const all=agg(closed);
   const byGrade={},bySymbol={};
   for(const t of closed){ (byGrade[t.grade]=byGrade[t.grade]||[]).push(t); (bySymbol[t.symbol]=bySymbol[t.symbol]||[]).push(t); }
+  const costR=closed.length?closed.reduce((s,t)=>s+COST/(Math.abs(t.entry-t.sl)/t.entry),0)/closed.length:0;
   let eq=0; const curve=closed.slice().sort((a,b)=>a.closedAt-b.closedAt).map(t=>{eq+=t.r;return {t:t.closedAt,r:+eq.toFixed(2)};});
   return {
-    total:T.length,open:T.filter(t=>t.status==='open').length,expired:T.filter(t=>t.status==='expired').length,
+    total:T.length,open:T.filter(t=>t.status==='open').length,expired:T.filter(t=>t.result==='EXP').length,
     closed:closed.length,netPct:+closed.reduce((s,t)=>s+(t.net||0),0).toFixed(2),early:closed.filter(t=>t.result==='KAR').length,wins:all.wins,losses:all.losses,be:all.be,winRate:all.winRate,expectancyR:all.expR,totalR:+eq.toFixed(2),
-    breakEvenWinRate:33.3,sampleOk:closed.length>=30,
+    breakEvenWinRate:+((1+costR)/3*100).toFixed(1),sampleOk:closed.length>=30,
     last20:agg(closed.slice(-20)),
     byGrade:Object.fromEntries(Object.entries(byGrade).map(([k,v])=>[k,agg(v)])),
     bySymbol:Object.fromEntries(Object.entries(bySymbol).map(([k,v])=>[k,agg(v)])),
@@ -451,9 +461,10 @@ function confBar(pct){
 // aşağı etibar/yüksək volatilite -> ehtiyatlı, aşağı leverage. Son qərar həmişə istifadəçinindir.
 function suggestLeverage(confidence,atrPct){
   if(atrPct==null)return '1x–2x (ehtiyatlı)';
-  if(confidence>=85&&atrPct<1.5)return '3x–5x';
-  if(confidence>=72&&atrPct<2.5)return '2x–3x';
-  return '1x–2x (yüksək risk)';
+  const max=Number(process.env.MAX_LEVERAGE||3);
+  if(confidence>=85&&atrPct<1.5)return max>=3?`2x–${Math.min(5,max)}x`:`1x–${max}x`;
+  if(confidence>=72&&atrPct<2.5)return `1x–${Math.min(3,max)}x`;
+  return `1x–${Math.min(2,max)}x (yüksək risk)`;
 }
 const LN='━━━━━━━━━━━━━━━━━━━━';
 const SN='┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈';
@@ -563,12 +574,12 @@ async function executeTrade(symbol,r){
         throw new Error(`Slippage limiti aşıldı: siqnal ${fmt(r.price)}, cari ${fmt(live)} (${movePct.toFixed(2)}% > ${MAX_SLIPPAGE_PCT}%)`);
       }
     }
-  }catch(e){ if(String(e.message).includes('Slippage')) throw e; /* ticker sorğusu uğursuz olsa, sükutla davam et */ }
+  }catch(e){ if(String(e.message).includes('Slippage')) throw e; console.warn(`[trade] ${symbol}: ticker alınmadı (${e.message}), slippage qoruması işləmədi`); }
   const bal=await getBalance();const avail=Number(bal?.details?.find(x=>x.ccy==='USDT')?.availEq||0);if(avail<=0)throw new Error('No available USDT');
   const inst=state.instruments.get(symbol);if(!inst)throw new Error(`Instrument metadata missing: ${symbol}`);
   const riskUSDT=avail*RISK_PER_TRADE,stopDist=Math.abs(r.price-r.sl);if(!stopDist)throw new Error('Invalid stop distance');
   const ctVal=Number(inst.ctVal||0);if(!ctVal)throw new Error(`Missing ctVal for ${symbol}`);
-  const lot=Number(inst.lotSz||1),min=Number(inst.minSz||lot);let contracts=riskUSDT/(stopDist*ctVal);contracts=Math.floor(contracts/lot)*lot;contracts=Math.max(min,contracts);
+  const lot=Number(inst.lotSz||1),min=Number(inst.minSz||lot);let contracts=riskUSDT/(stopDist*ctVal);contracts=Math.floor(contracts/lot+1e-9)*lot;contracts=+contracts.toFixed(8);if(contracts<min)throw new Error(`${symbol}: minimum order (${min}) risk limitini aşır, order göndərilmədi`);
   const atrPct=(r.atr!=null&&r.price)?(r.atr/r.price*100):null;
   const leverage=resolveLeverage(symbol,r.confidence,atrPct);
   await setLeverage(symbol,leverage);
@@ -608,12 +619,12 @@ const planner=createPlanner({
 });
 
 async function scan(){
-  if(!state.scannerEnabled)return;
   if(TRADING_ENABLED) await checkDailyLossLimit();
   try{
     for(const t of resolveTracked()) await sendTelegram(`💰 <b>BAĞLA: ${prettySymbol(t.symbol)} ${t.signal}</b>\nGiriş <code>${fmt(t.entry)}</code> → indi <code>${fmt(t.exit)}</code>\nKomissiyadan sonra: <b>+${t.net.toFixed(2)}%</b> (leveragesiz)\nƏllə açmısınızsa, bağlayın.`);
   }catch(e){ state.lastError='resolveTracked: '+e.message; }
   try{ trader.resolve(getCandles); }catch(e){ state.lastError='trader: '+e.message; }
+  if(!state.scannerEnabled)return;                       // /stop: açıq siqnalların izlənməsi yuxarıda davam edir
   if(QUICK_TEST)planner.run(activeSymbols).then(()=>saveState()).catch(e=>{state.lastError='planner: '+e.message;});
   derivDemo.run().catch(e=>{state.lastError='deriv: '+e.message;});
   big.run(activeSymbols).catch(e=>{state.lastError='big: '+e.message;});
@@ -621,7 +632,14 @@ async function scan(){
     try{
       const r=await fullAnalysis(symbol); if(!r)continue;
       state.lastAnalysis.set(symbol,r);
-      if(r.signal==='WAIT')continue;                       // WAIT Telegram-ı doldurmur; radar-da görünür
+      if(r.signal==='WAIT'){                                // WAIT Telegram-ı doldurmur; radar-da görünür
+        // istəyə görə (WATCH_NOTIFY=true): siqnala yaxınlaşan coin barədə erkən xəbər
+        const k='watch|'+symbol, t=Date.now();
+        if(WATCH_NOTIFY&&r.watch&&!isMuted(symbol)&&!newsBlock(t)&&t-(state.lastSignalAt.get(k)||0)>=SIGNAL_COOLDOWN_MIN*60000){
+          state.lastSignalAt.set(k,t); await sendTelegram(signalMessage(r));
+        }
+        continue;
+      }
       const now=Date.now();
       if(isMuted(symbol))continue;                         // istifadəçi 🔕 ilə susdurub
       if(newsBlock(now))continue;                          // yüksək təsirli xəbər pəncərəsi
@@ -653,10 +671,10 @@ async function scan(){
       }
     }catch(e){state.lastError=e.message;}
   }
-  broadcast({type:'scanner',signals:state.signals.slice(0,30),radar:radarList(),stats:computeStats(),positions:state.positions,server:publicState()});
+  broadcast({type:'scanner',signals:state.signals.slice(0,30),radar:radarList(),stats:computeStats(),server:publicState()});
 }
 
-function publicState(){return{online:state.online,scannerEnabled:state.scannerEnabled,uptime:Date.now()-state.startedAt,lastMarketUpdate:state.lastMarketUpdate,lastError:state.lastError,signals:state.signals.slice(0,30),positions:state.positions,symbols:activeSymbols,liveTrading:TRADING_ENABLED,autoTrade:AUTO_TRADE,demo:DEMO,wsConnected:state.wsConnected,tradingHalted:state.tradingHalted,haltReason:state.haltReason,minRadar:MIN_SIGNAL_RADAR,minConfidence:MIN_CONFIDENCE,timeframes:TIMEFRAMES,paper:PAPER_ENABLED,newsFilter:NEWS_FILTER,newsBlock:(()=>{const e=newsBlock();return e?{title:e.title,t:e.t,until:e.t+NEWS_WINDOW_MIN*60000}:null;})(),nextNews:nextNews(),muted:[...state.muted.entries()].filter(([,u])=>u>Date.now())};}
+function publicState(){return{online:state.online,scannerEnabled:state.scannerEnabled,uptime:Date.now()-state.startedAt,lastMarketUpdate:state.lastMarketUpdate,lastError:state.lastError,signals:state.signals.slice(0,30),symbols:activeSymbols,liveTrading:TRADING_ENABLED,autoTrade:AUTO_TRADE,demo:DEMO,wsConnected:state.wsConnected,tradingHalted:state.tradingHalted,haltReason:state.haltReason,minRadar:MIN_SIGNAL_RADAR,minConfidence:MIN_CONFIDENCE,timeframes:TIMEFRAMES,paper:PAPER_ENABLED,newsFilter:NEWS_FILTER,newsBlock:(()=>{const e=newsBlock();return e?{title:e.title,t:e.t,until:e.t+NEWS_WINDOW_MIN*60000}:null;})(),nextNews:nextNews(),muted:[...state.muted.entries()].filter(([,u])=>u>Date.now())};}
 function broadcast(data){const s=JSON.stringify(data);for(const ws of state.clients){if(ws.readyState===WebSocket.OPEN)ws.send(s);}}
 
 let wsEverConnected=false;
@@ -682,7 +700,7 @@ function connectMarketWS(){
 
 async function handleCallback(cq){
   const answer=(text)=>telegram('answerCallbackQuery',{callback_query_id:cq.id,text,show_alert:false});
-  if(TELEGRAM_CHAT_ID&&String(cq.message?.chat?.id)!==String(TELEGRAM_CHAT_ID)) return answer('İcazə yoxdur');
+  if(!TELEGRAM_CHAT_ID||String(cq.message?.chat?.id)!==String(TELEGRAM_CHAT_ID)) return answer('İcazə yoxdur');
   const [k,arg]=String(cq.data||'').split('|');
   if(k==='m'){ state.muted.set(arg,Date.now()+MUTE_HOURS*3600000); saveState(); return answer(`${prettySymbol(arg)} ${MUTE_HOURS} saat susdurulub`); }
   if(k==='b'){
@@ -713,7 +731,7 @@ async function telegramLoop(){
         const msg=u.message;
         if(!msg?.text)continue;
         console.log(`[telegram] Mesaj alındı: chat.id=${msg.chat.id} text="${msg.text}"`);
-        if(TELEGRAM_CHAT_ID && String(msg.chat.id)!==String(TELEGRAM_CHAT_ID)){
+        if(!TELEGRAM_CHAT_ID || String(msg.chat.id)!==String(TELEGRAM_CHAT_ID)){
           console.warn(`[telegram] Mesaj İGNOR edildi — gələn chat.id (${msg.chat.id}) TELEGRAM_CHAT_ID (${TELEGRAM_CHAT_ID}) ilə uyğun gəlmir`);
           continue;
         }
@@ -907,6 +925,6 @@ const server=app.listen(PORT,async()=>{console.log(`SEYMUR13 server on :${PORT}`
     const loadedOk=activeSymbols.filter(s=>getCandles(s,'15m').length>=60);
     const telegramOk=await verifyTelegramSetup();
     if(telegramOk)await sendTelegram(`✅ <b>SEYMUR13 başladı</b>\nİzlənilən: ${activeSymbols.length} simvol\nData yükləndi: ${loadedOk.length}/${activeSymbols.length}\n${loadedOk.length<activeSymbols.length?'⚠️ Bəziləri yüklənmədi — Railway loglarına bax.':''}`);
-    connectMarketWS();setInterval(scan,15000);setInterval(async()=>{try{await getOpenPositions();broadcast({type:'positions',positions:state.positions});}catch(e){state.lastError=e.message;}},10000);telegramLoop();refreshAllFunding();setInterval(refreshAllFunding,90000);refreshNews();setInterval(refreshNews,6*3600000);setInterval(saveState,20000);}catch(e){state.lastError=e.message;console.error(e);}});
+    connectMarketWS();setInterval(scan,15000);setInterval(async()=>{try{await getOpenPositions();}catch(e){state.lastError=e.message;}},10000);telegramLoop();refreshAllFunding();setInterval(refreshAllFunding,90000);refreshNews();setInterval(refreshNews,6*3600000);setInterval(saveState,20000);}catch(e){state.lastError=e.message;console.error(e);}});
 const wss=new WebSocketServer({server,path:'/ws'});wss.on('connection',ws=>{state.clients.add(ws);ws.send(JSON.stringify({type:'state',...publicState()}));ws.on('close',()=>state.clients.delete(ws));});
 process.on('SIGTERM',()=>{state.telegramRunning=false;saveState();server.close();});

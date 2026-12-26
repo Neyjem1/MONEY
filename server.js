@@ -60,7 +60,7 @@ const LOSS_LOCKOUT_MIN = Number(process.env.LOSS_LOCKOUT_MIN || 120); // stopdan
 const TRACK_EXPIRE_H = Number(process.env.TRACK_EXPIRE_H || 24);
 // Paper trading (virtual hesab) — real pul riski olmadan strategiyanın komissiya+slippage ilə real nəticəsi
 const PAPER_ENABLED = !/^(0|false|off)$/i.test(process.env.PAPER_TRADING || 'true');
-const PAPER_START = Number(process.env.PAPER_START || 1000);
+const PAPER_START = Number(process.env.PAPER_START || 294.12);
 const PAPER_RISK = Number(process.env.PAPER_RISK || 0.01);
 const PAPER_FEE = Number(process.env.PAPER_FEE || 0.0005);   // bir tərəf üçün taker komissiyası
 const PAPER_SLIP = Number(process.env.PAPER_SLIP || 0.0003); // bir tərəf üçün slippage
@@ -299,7 +299,7 @@ function paperOpen(entry,sl){
   if(!PAPER_ENABLED) return null;
   if(state.tracked.filter(t=>t.status==='open'&&t.paper).length>=MAX_OPEN_POSITIONS) return null;
   const eq=paperEquity(), dist=Math.abs(entry-sl); if(!dist||eq<=0) return null;
-  const risk=eq*PAPER_RISK, qty=risk/dist, notional=qty*entry;
+  const notional=10, qty=notional/entry, risk=qty*dist; // hər açılış $10
   return {risk:+risk.toFixed(4),qty,notional:+notional.toFixed(2),fees:+(notional*(PAPER_FEE+PAPER_SLIP)*2).toFixed(4)};
 }
 // Erkən mənfəət: hədəfi gözləmədən, komissiyadan sonra qazanc varsa bağla (stop və hədəf qüvvədə qalır)

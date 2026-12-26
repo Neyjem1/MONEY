@@ -92,7 +92,7 @@ export function createPlanner({ analyzeFrame, levelsOf, start, holds = HOLDS, to
   return { run, dump, restore, reset };
 }
 
-export function createQuickTest({ getPrice, send, margin = 100, levs = [3, 5], holds = HOLDS, fee = 0.0005, slip = 0.0003, account = 1000, gapMs = 1100, lateMs = 60000, maxManual = 10, onChange = () => {} }) {
+export function createQuickTest({ getPrice, send, margin = 10, levs = [3, 5], holds = HOLDS, fee = 0.0005, slip = 0.0003, account = 294.12, gapMs = 1100, lateMs = 60000, maxManual = 10, onChange = () => {} }) {
   const open = new Map(); // "simvol|dəqiqə" -> açıq test
   const empty = () => ({ count: 0, wins: 0, losses: 0, total: Object.fromEntries(levs.map(l => [l, 0])) });
   const stats = Object.fromEntries(holds.map(m => [m, empty()])); // hər müddətin ayrıca skoru

@@ -304,11 +304,11 @@ select.in{width:100%;background:var(--bg2);border:1px solid var(--line2);color:v
 
   <!-- ===== VİRTUAL TEST ===== -->
   <section class="tab" id="tab-quick">
-    <h2>✋ LONG / SHORT aç <span class="sub" id="acFree">virtual $1000</span></h2>
+    <h2>✋ LONG / SHORT aç <span class="sub" id="acFree">virtual 500 AZN</span></h2>
     <div class="card">
       <select class="in" id="acSym"></select>
       <div class="srow" style="border:0"><span id="acSig">–</span><b class="mono" id="acPx">–</b></div>
-      <div style="display:flex;gap:8px;margin-bottom:8px"><label class="mut" style="flex:1;font-size:11px">Məbləğ $<input class="in" id="acAmt" inputmode="decimal"></label>
+      <div style="display:flex;gap:8px;margin-bottom:8px"><label class="mut" style="flex:1;font-size:11px">Məbləğ $<input class="in" id="acAmt" inputmode="decimal" readonly></label>
         <label class="mut" style="flex:1;font-size:11px">Leverage<select class="in" id="acLev"><option value="1">1x</option><option value="2">2x</option><option value="3">3x</option><option value="5">5x</option></select></label>
         <label class="mut" style="flex:1;font-size:11px">Stop<select class="in" id="acStop"><option value="0.8">0.8%</option><option value="1.5">1.5%</option><option value="3">3%</option><option value="5">5%</option></select></label></div>
       <div class="mut mono" id="acPrev" style="font-size:12px;margin-bottom:10px"></div>
@@ -316,7 +316,7 @@ select.in{width:100%;background:var(--bg2);border:1px solid var(--line2);color:v
       <div class="mut" id="acNote" style="font-size:11.5px;margin-top:8px;text-align:center"></div>
       <div id="acOpen"></div><div id="acHist"></div>
     </div>
-    <h2>🎓 Treyder rejimi <span class="sub">virtual $1000</span></h2>
+    <h2>🎓 Treyder rejimi <span class="sub">virtual 500 AZN · hər açılış $10</span></h2>
     <div class="card" id="trBox"><span class="mut">Yüklənir…</span></div>
     <div class="note">1% risk · stop + 2 qat hədəf · ən çox 10 mövqe.</div>
     <h2>Vaxtlı test <span class="sub">coinlər · virtual pul</span></h2>
@@ -401,7 +401,7 @@ select.in{width:100%;background:var(--bg2);border:1px solid var(--line2);color:v
   <h2>Kontekst</h2><div class="ctx" id="shCtx"></div>
   <div id="shRiskWrap"><h2>Risk kalkulyatoru</h2><div class="card" id="shRisk"></div></div>
   <h2>Qrafik</h2><div class="tg" id="shTg"></div><canvas id="chart" width="1400" height="460"></canvas>
-  <div class="acts" id="shActs"><button class="btn long" id="bLong">LONG AÇ</button><button class="btn short" id="bShort">SHORT AÇ</button><button class="btn gold wide" id="bVirt">✋ Virtual mövqe aç</button><button class="btn wide" id="bClose">Mövqeni bağla</button></div>
+  <div class="acts" id="shActs"><button class="btn long" id="bLong">LONG AÇ</button><button class="btn short" id="bShort">SHORT AÇ</button><button class="btn long" id="bVL">AL $10 · virtual LONG</button><button class="btn short" id="bVS">$10 · virtual SHORT</button><button class="btn wide" id="bClose">Mövqeni bağla</button></div>
   <div class="mut" id="shNote" style="font-size:11.5px;margin-top:10px;text-align:center"></div>
 </div>
 <div class="toast" id="toast"></div>
@@ -550,7 +550,7 @@ function renderQuick(d){
     tile('Uğur faizi',S.count?Math.round(plus/S.count*100)+'%':'–','','müsbət əməliyyatların payı')+
     tile('Müsbət',plus,'up','ədəd')+tile('Zərər',minus,'down','ədəd');
   const E=d.extra||{};
-  const A=E['acc|'+qMin], base=d.account||1000;
+  const A=E['acc|'+qMin], base=d.account||294.12;
   $('qAcc').innerHTML=L.map(l=>{ const net=A?A.total[l]||0:0; return `<div class="srow"><span>💼 Balans ${l}x</span><b>$${(base+net).toFixed(2)} <span class="${tone(net)}">${money(net)}</span></b></div>`; }).join('')+
     `<div class="mut" style="font-size:11.5px;margin-top:6px">$${base} balans · hər mövqe $${d.margin} · eyni anda ən çox ${Math.floor(base/d.margin)} mövqe · ${A?A.count:0} əməliyyat bağlanıb</div>`;
   const row=(n,s,bin)=>`<div class="srow"><span>${n}</span><b>${s?`${s.count} · ✅${s.wins} ❌${s.losses} · `+(bin?`<span class="${tone(s.total)}">${money(s.total)}</span>`:L.map(l=>`${l}x <span class="${tone(s.total[l])}">${money(s.total[l])}</span>`).join(' ')):'–'}</b></div>`;
@@ -873,7 +873,7 @@ $('bClose').onclick=async()=>{
 
 /* ---------- əl ilə virtual LONG / SHORT ---------- */
 let MAN=null, acSym=LS.get('s13_acsym')||'BTC-USDT-SWAP';
-$('acAmt').value=LS.get('s13_amt')||'100'; $('acLev').value=LS.get('s13_lev')||'2'; $('acStop').value=LS.get('s13_stop')||'1.5';
+$('acAmt').value='10'; $('acLev').value=LS.get('s13_lev')||'2'; $('acStop').value=LS.get('s13_stop')||'1.5';
 const amt=()=>parseFloat($('acAmt').value.replace(',','.'))||0;
 async function loadManual(){
   try{ MAN=await api('/api/manual'); }catch(e){ $('acOpen').innerHTML='<div class="srow"><span>Məlumat alınmadı</span></div>'; return; }
@@ -892,7 +892,7 @@ function renderAcForm(){
   $('acSig').innerHTML=x?`Radar ${x.confidence} ${x.dir?`· <b style="color:${dirCol(x.dir)}">${x.dir} meyli</b>`:'· istiqamət yoxdur'}`:'–';
   const lev=+$('acLev').value, st=+$('acStop').value, size=amt()*lev, cost=size*(MAN?.cost??0.0016);
   $('acPrev').textContent=`stop-da −$${Math.min(amt(),size*st/100+cost).toFixed(2)} · hədəfdə +$${Math.max(0,size*st*2/100-cost).toFixed(2)}`;
-  $('acFree').textContent=MAN?`virtual · boş $${MAN.free.toFixed(2)}`:'virtual $1000';
+  $('acFree').textContent=MAN?`virtual · boş $${MAN.free.toFixed(2)}`:'virtual 500 AZN';
   $('acNote').textContent=getKey()?'Virtual puldur, birjaya order getmir.':'Açmaq üçün Ayar bölməsində admin açarını daxil et.';
 }
 const post=(path,body)=>api(path,{method:'POST',headers:{'content-type':'application/json',...authH()},body:JSON.stringify(body)});
@@ -908,7 +908,9 @@ $('acSym').onchange=()=>{ acSym=$('acSym').value; LS.set('s13_acsym',acSym); $('
 $('acAmt').oninput=()=>{ LS.set('s13_amt',$('acAmt').value); renderAcForm(); };
 $('acLev').onchange=()=>{ LS.set('s13_lev',$('acLev').value); renderAcForm(); };
 $('acStop').onchange=()=>{ LS.set('s13_stop',$('acStop').value); renderAcForm(); };
-$('bVirt').onclick=()=>{ acSym=sheetSym; LS.set('s13_acsym',acSym); closeSheet(); $('acSym').blur(); setTab('quick'); renderAcForm(); };
+// kartdan birbaşa virtual açılış: $10, leverage və stop Test bölməsindəki seçimdir
+const buyVirt=async side=>{ acSym=sheetSym; LS.set('s13_acsym',acSym); if(!getKey()) closeSheet(); await openManual(side); };
+$('bVL').onclick=()=>buyVirt('LONG'); $('bVS').onclick=()=>buyVirt('SHORT');
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-mclose]'); if(!b||b.disabled) return;
   if(!getKey()){ toast('Əvvəlcə admin açarını daxil et'); return setTab('ayar'); }
@@ -949,7 +951,7 @@ function renderPaper(){
   const p=ST?.paper, el=$('paperBox'); if(!el) return;
   if(!p||!p.enabled){ el.innerHTML=''; return; }
   const up=p.pnl>=0;
-  el.innerHTML=`<h2>Virtual hesab <span class="sub">paper · ${p.start} USDT · risk ${p.riskPct}% · komissiya+sürüşmə daxil</span></h2>
+  el.innerHTML=`<h2>Virtual hesab <span class="sub">paper · ${p.start} USDT · hər açılış $10 · komissiya+sürüşmə daxil</span></h2>
    <div class="tiles"><div class="tile"><div class="k">Equity</div><div class="v ${up?'up':'down'}">${p.equity}</div><div class="s">${up?'+':''}${p.pnl} USDT (${up?'+':''}${p.pnlPct}%)</div></div>
    <div class="tile"><div class="k">Əməliyyat</div><div class="v">${p.trades}</div><div class="s">${p.open} açıq</div></div>
    <div class="tile"><div class="k">Maks. düşmə</div><div class="v ${p.maxDrawdownPct>10?'down':''}">${p.maxDrawdownPct}%</div><div class="s">peak-dən</div></div>

@@ -1,6 +1,6 @@
 // Treyder rejimi — YALNIZ VİRTUAL PUL. Birjaya heç bir order göndərmir.
 // Qaydalar: 1% risk · stop + 2R hədəf · ən çox maxOpen mövqe (gündəlik limit yoxdur)
-export function createTrader({ send, start = 1000, riskPct = 0.01, maxOpen = 3, fee = 0.0005, slip = 0.0003, expireH = 24, onChange = () => {} }) {
+export function createTrader({ send, start = 294.12, margin = 10, maxOpen = 3, fee = 0.0005, slip = 0.0003, expireH = 24, onChange = () => {} }) {
   let equity = start;
   let open = [];
   let history = []; // ən yenisi birinci
@@ -18,8 +18,9 @@ export function createTrader({ send, start = 1000, riskPct = 0.01, maxOpen = 3, 
     if (!['LONG', 'SHORT'].includes(side) || !(entry > 0) || !(sl > 0) || !(tp > 0) || entry === sl) return false;
     if (open.length >= maxOpen || open.some(p => p.symbol === symbol)) return false;
     const cost = 2 * (fee + slip);
-    // stop dəyəndə komissiya ilə birlikdə itki = hesabın 1%-i; mövqe hesabdan böyük olmur (hər mövqe ≤ 1x)
-    const qty = Math.min((equity * riskPct) / (Math.abs(entry - sl) + entry * cost), equity / entry);
+    // hər açılış sabit $10 (1x); boş balans yetmirsə açılmır
+    if (equity - open.reduce((s, p) => s + p.qty * p.entry, 0) < margin - 1e-6) return false;
+    const qty = margin / entry;
     if (!(qty > 0)) return false;
     open.push({ symbol, side, entry, sl, tp, qty, t: now });
     onChange();

@@ -1,13 +1,13 @@
 // Əl ilə əməliyyat — YALNIZ VİRTUAL PUL. Birjaya heç bir order göndərmir.
 // İstifadəçi coin, LONG/SHORT, məbləğ, leverage və stop seçir; hədəf = 2 × stop.
-export function createManual({ send, start = 1000, maxOpen = 10, maxLev = 5, fee = 0.0005, slip = 0.0003, onChange = () => {} }) {
+export function createManual({ send, start = 294.12, fixedMargin = 10, maxOpen = 10, maxLev = 5, fee = 0.0005, slip = 0.0003, onChange = () => {} }) {
   let equity = start, open = [], history = [], seq = 0;
   const cost = 2 * (fee + slip);
   const usd = x => (x >= 0 ? '+' : '−') + '$' + Math.abs(x).toFixed(2);
   const free = () => +(equity - open.reduce((s, p) => s + p.margin, 0)).toFixed(2);
 
   function add({ symbol, side, margin, lev, stopPct, price }, now = Date.now()) {
-    margin = +margin; lev = +lev; stopPct = +stopPct;
+    margin = fixedMargin; lev = +lev; stopPct = +stopPct;
     if (!['LONG', 'SHORT'].includes(side)) throw new Error('LONG və ya SHORT seç');
     if (!(price > 0)) throw new Error('Qiymət alınmadı');
     if (!(margin >= 1)) throw new Error('Məbləğ ən azı $1 olmalıdır');

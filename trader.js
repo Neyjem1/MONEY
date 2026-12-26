@@ -89,16 +89,16 @@ export function createTrader({ send, start = 294.12, margin = 10, maxOpen = 3, f
     onChange();
   }
 
-  const dump = () => ({ equity, open, history, stats, today });
+  const dump = () => ({ start, equity, open, history, stats, today });
   function restore(d) {
     if (!d || !(d.equity >= 0)) return;
-    ({ equity } = d);
+    equity = +(start + d.equity - (d.start ?? 1000)).toFixed(2);
     open = d.open || [];
     history = d.history || [];
     stats = d.stats || stats;
     today = d.today || today;
   }
-  const data = () => { roll(Date.now()); return { start, equity: +equity.toFixed(2), open, history, stats, today }; };
+  const data = () => { roll(Date.now()); return { start, equity: +equity.toFixed(2), gain: +history.reduce((s, t) => s + Math.max(0, t.pnl), 0).toFixed(2), loss: +history.reduce((s, t) => s + Math.min(0, t.pnl), 0).toFixed(2), open, history, stats, today }; };
 
   return { live, tryOpen, closeNow, resolve, reset, summary, dump, restore, data };
 }

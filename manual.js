@@ -64,12 +64,12 @@ export function createManual({ send, start = 294.12, fixedMargin = 10, maxOpen =
   }
 
   function reset() { equity = start; open = []; history = []; onChange(); }
-  const dump = () => ({ equity, open, history });
+  const dump = () => ({ start, equity, open, history });
   function restore(d) {
     if (!d || !(d.equity >= 0)) return;
-    equity = d.equity; open = d.open || []; history = d.history || [];
+    equity = +(start + d.equity - (d.start ?? 1000)).toFixed(2); open = d.open || []; history = d.history || [];
   }
-  const data = () => ({ start, equity: +equity.toFixed(2), free: free(), maxLev, cost, open, history: history.slice(0, 30),
+  const data = () => ({ start, equity: +equity.toFixed(2), free: free(), maxLev, cost, open, history: history.slice(0, 30), gain: +history.reduce((s, t) => s + Math.max(0, t.pnl), 0).toFixed(2), loss: +history.reduce((s, t) => s + Math.min(0, t.pnl), 0).toFixed(2),
     wins: history.filter(t => t.pnl > 0).length, losses: history.filter(t => t.pnl <= 0).length });
 
   return { add, live, close, find, resolve, reset, dump, restore, data };

@@ -318,7 +318,7 @@ select.in{width:100%;background:var(--bg2);border:1px solid var(--line2);color:v
     </div>
     <h2>🎓 Treyder rejimi <span class="sub">virtual 500 AZN · hər açılış $10</span></h2>
     <div class="card" id="trBox"><span class="mut">Yüklənir…</span></div>
-    <div class="note">1% risk · stop + 2 qat hədəf · ən çox 10 mövqe.</div>
+    <div class="note">hər açılış $10 · stop + 2 qat hədəf · ən çox 10 mövqe.</div>
     <h2>Vaxtlı test <span class="sub">coinlər · virtual pul</span></h2>
     <div style="display:flex;gap:6px;margin-bottom:8px" id="qHolds">
       <button class="btn" data-m="0" style="flex:1">✋ Əl ilə</button>
@@ -337,7 +337,7 @@ select.in{width:100%;background:var(--bg2);border:1px solid var(--line2);color:v
       <h2>Açıq testlər</h2><div class="card" id="qOpen"></div>
       <h2>Bağlanmışlar</h2><div id="qRows"></div>
     </div>
-    <div id="qMoney" style="display:none"></div>
+    <div id="moneyWrap" style="display:none"><div id="myMoney"></div><div id="qMoney"></div></div>
     <h2>Müqayisə</h2><div class="card" id="qCmp"></div>
     <div style="display:flex;margin-top:14px"><button class="btn" id="resetBtn" style="flex:1">♻ Nəticələri sıfırla</button></div>
     <div class="note">Analiz bütün müddətlərdə eynidir: 30 dəq · 1 saat · 4 saat · 7 gün şamları, 23 indikator. Müddət yalnız testin bağlanma vaxtıdır; «Əl ilə» testləri yalnız siz bağlayırsınız (eyni anda ən çox 10). Uzanmış qiymət və yan bazarda açılmır. ⭐ Filtrli: yalnız güclü siqnallar.</div>
@@ -462,7 +462,7 @@ const money=x=>(x>0.004?'+':x<-0.004?'−':'')+'$'+Math.abs(x).toFixed(2);
 const tone=x=>x>0?'up':x<0?'down':'';
 const tile=(k,v,c,s)=>`<div class="tile"><div class="k">${k}</div><div class="v ${c}">${v}</div><div class="s">${s}</div></div>`;
 function quickView(money_){
-  $('qList').style.display=money_?'none':''; $('qMoney').style.display=money_?'':'none';
+  $('qList').style.display=money_?'none':''; $('moneyWrap').style.display=money_?'':'none';
   $('qA').style.opacity=money_?.5:1; $('qB').style.opacity=money_?1:.5;
 }
 $('qA').onclick=()=>quickView(false); $('qB').onclick=()=>quickView(true); quickView(false);
@@ -471,7 +471,16 @@ async function loadQuick(){
   try{ renderQuick(await api('/api/quick')); $('qErr').textContent=''; }
   catch(e){ $('qErr').textContent='Məlumat alınmadı: '+e.message; }
 }
+let TRD=null;
+// Qazanc / İtki bölməsi: Treyder, əl ilə və vaxtlı testlərin bağlanmış nəticələri
+function moneyBlock(title,g,z,n){ return `<h2>${title}</h2><div class="tiles">${tile('Qazandığımız',money(g),'up','müsbət əməliyyatlardan')}${tile('İtirdiyimiz',money(z),'down','zərərli əməliyyatlardan')}</div>
+    <div class="card" style="margin-top:10px;text-align:center">Xalis nəticə: <b class="${tone(n)}" style="font-size:22px">${money(n)}</b></div>`; }
+function renderMine(){
+  const acc=(t,d)=>d&&d.gain!=null?moneyBlock(`${t} · balans $${d.equity.toFixed(2)}`,d.gain,d.loss,d.gain+d.loss):'';
+  $('myMoney').innerHTML=acc('🎓 Treyder',TRD)+acc('✋ Əl ilə',MAN);
+}
 function renderTrader(d){
+  TRD=d; renderMine();
   const r=(n,v)=>`<div class="srow"><span>${n}</span><b>${v}</b></div>`, net=d.equity-d.start;
   $('trBox').innerHTML=r('Hesab',`$${d.equity.toFixed(2)} <span class="${tone(net)}">${money(net)}</span>`)+
     r('Əməliyyat',`${d.stats.count} · ✅${d.stats.wins} ❌${d.stats.losses}`)+
@@ -567,7 +576,7 @@ function renderQuick(d){
   const calc=ls=>{ let g=0,z=0; H.forEach(t=>ls.forEach(l=>{ const x=t.pnl[l]||0; if(x>0) g+=x; else z+=x; })); return {g,z,n:ls.reduce((a,l)=>a+(S.total[l]||0),0)}; };
   const block=(title,c)=>`<h2>${title}</h2><div class="tiles">${tile('Qazandığımız',money(c.g),'up','müsbət əməliyyatlardan')}${tile('İtirdiyimiz',money(c.z),'down','zərərli əməliyyatlardan')}</div>
     <div class="card" style="margin-top:10px;text-align:center">Xalis nəticə: <b class="${tone(c.n)}" style="font-size:22px">${money(c.n)}</b></div>`;
-  $('qMoney').innerHTML=block('Ümumi ('+L.map(l=>l+'x').join(' + ')+')',calc(L))+L.map(l=>block(l+'x · $'+d.margin+' marja',calc([l]))).join('');
+  $('qMoney').innerHTML=block('Vaxtlı test · ümumi ('+L.map(l=>l+'x').join(' + ')+')',calc(L))+L.map(l=>block(l+'x · $'+d.margin+' marja',calc([l]))).join('');
 }
 setInterval(()=>{ if(activeTab==='quick') loadQuick(); },10000);
 
@@ -879,7 +888,7 @@ async function loadManual(){
   try{ MAN=await api('/api/manual'); }catch(e){ $('acOpen').innerHTML='<div class="srow"><span>Məlumat alınmadı</span></div>'; return; }
   $('acOpen').innerHTML=MAN.open.map(p=>`<div class="srow"><span>⏱ ${esc(short(p.symbol))} ${esc(p.side)} ${p.lev}x ${p.pct==null?'<b class="mut">–</b>':`<b class="${tone(p.pct)}">${p.pct>0?'+':''}${p.pct.toFixed(2)}% · ${money(p.pnl)}</b>`}<br><span class="mut">stop ${fp(p.sl)} · hədəf ${fp(p.tp)}</span></span><button class="btn" data-mclose="${esc(p.id)}" style="padding:6px 14px">Bağla</button></div>`).join('');
   $('acHist').innerHTML=MAN.history.slice(0,10).map(t=>`<div class="srow"><span>${t.pnl>0?'✅':'❌'} ${esc(short(t.symbol))} ${esc(t.side)} · ${esc(t.reason)}</span><b class="${tone(t.pnl)}">${money(t.pnl)}</b></div>`).join('');
-  renderAcForm();
+  renderAcForm(); renderMine();
 }
 function renderAcForm(){
   const sel=$('acSym');

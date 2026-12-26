@@ -68,6 +68,14 @@ export function createTrader({ send, start = 1000, riskPct = 0.01, maxOpen = 3, 
     return true;
   }
 
+  // açıq mövqenin indiki nəticəsi: indi bağlansa, komissiya daxil (leveragesiz %)
+  function live(p, price) {
+    if (!(price > 0)) return p;
+    const d = p.side === 'LONG' ? 1 : -1;
+    const net = (price - p.entry) * d - p.entry * 2 * (fee + slip);
+    return { ...p, price, pct: +(net / p.entry * 100).toFixed(2), pnl: +(p.qty * net).toFixed(2) };
+  }
+
   function summary() {
     roll(Date.now());
     return `🎓 <b>Treyder hesabı</b>: $${equity.toFixed(2)} (${usd(equity - start)})\n${stats.count} əməliyyat · ✅ ${stats.wins} ❌ ${stats.losses} · açıq ${open.length}\nBu gün: ${usd(today.pnl)} · stop ${today.stops}`;
@@ -91,5 +99,5 @@ export function createTrader({ send, start = 1000, riskPct = 0.01, maxOpen = 3, 
   }
   const data = () => { roll(Date.now()); return { start, equity: +equity.toFixed(2), open, history, stats, today }; };
 
-  return { tryOpen, closeNow, resolve, reset, summary, dump, restore, data };
+  return { live, tryOpen, closeNow, resolve, reset, summary, dump, restore, data };
 }

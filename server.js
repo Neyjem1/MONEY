@@ -913,7 +913,11 @@ app.post('/api/trader/close',requireAdmin,async(req,res)=>{
   trader.closeNow(symbol,price)?res.json({ok:true}):res.status(400).json({error:'Bağlanmadı: mövqe tapılmadı və ya qiymət alınmadı'});
 });
 app.get('/api/deriv',(req,res)=>res.json(derivDemo.data()));
-app.get('/api/trader',(req,res)=>res.json(trader.data()));
+app.get('/api/trader',async(req,res)=>{
+  const d=trader.data();
+  d.open=await Promise.all(d.open.map(async p=>{ let price=null; try{ price=await getTickerPrice(p.symbol); }catch{} return trader.live(p,price); }));
+  res.json(d);
+});
 app.get('/api/stats',(req,res)=>res.json(computeStats()));
 app.get('/api/signals',(req,res)=>{
   const byId=new Map(state.tracked.map(t=>[t.id,t]));

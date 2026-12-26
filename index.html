@@ -463,7 +463,7 @@ function renderTrader(d){
   $('trBox').innerHTML=r('Hesab',`$${d.equity.toFixed(2)} <span class="${tone(net)}">${money(net)}</span>`)+
     r('Əməliyyat',`${d.stats.count} · ✅${d.stats.wins} ❌${d.stats.losses}`)+
     r('Bu gün',`${money(d.today.pnl)} · stop ${d.today.stops}`)+
-    d.open.map(p=>r(`⏱ ${esc(short(p.symbol))} ${esc(p.side)}`,`stop ${fp(p.sl)} · hədəf ${fp(p.tp)} ${closeBtn('/api/trader/close',p.symbol)}`)).join('')+
+    d.open.map(p=>`<div class="srow"><span>⏱ ${esc(short(p.symbol))} ${esc(p.side)} ${p.pct==null?'<b class="mut">–</b>':`<b class="${tone(p.pct)}">${p.pct>0?'+':''}${p.pct.toFixed(2)}% · ${money(p.pnl)}</b>`}<br><span class="mut">stop ${fp(p.sl)} · hədəf ${fp(p.tp)}</span></span>${closeBtn('/api/trader/close',p.symbol)}</div>`).join('')+
     d.history.slice(0,10).map(t=>r(`${t.pnl>0?'✅':'❌'} ${esc(short(t.symbol))} ${esc(t.side)} · ${esc(t.reason)}`,`<span class="${tone(t.pnl)}">${money(t.pnl)}</span>`)).join('');
 }
 /* ---------- ikili radar ---------- */

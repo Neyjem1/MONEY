@@ -2,6 +2,8 @@ import 'dotenv/config';
 import express from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import WebSocket, { WebSocketServer } from 'ws';
 
 const PORT = Number(process.env.PORT || 8787);
@@ -777,6 +779,11 @@ app.get('/api/balance',requireAdmin,async(req,res)=>{try{res.json(await getBalan
 app.get('/api/positions',requireAdmin,async(req,res)=>{try{res.json(await getOpenPositions());}catch(e){res.status(400).json({error:e.message});}});
 app.post('/api/close',requireAdmin,async(req,res)=>{try{if(!TRADING_ENABLED)return res.status(403).json({error:'TRADING_ENABLED=false'});const out=await closePosition(String(req.body.symbol||'').toUpperCase());res.json({ok:true,out});}catch(e){res.status(400).json({error:e.message});}});
 
+// Dashboard səhifəsini eyni serverdən göstər (yalnız bu fayllar; .env və server.js açılmır)
+const __dir=path.dirname(fileURLToPath(import.meta.url));
+for(const [route,file] of [['/','index.html'],['/index.html','index.html'],['/manifest.json','manifest.json'],['/sw.js','sw.js'],['/icon-192.png','icon-192.png'],['/icon-512.png','icon-512.png']]){
+  app.get(route,(req,res)=>{ const p=path.join(__dir,file); if(!fs.existsSync(p))return res.status(404).end(); res.sendFile(p); });
+}
 const server=app.listen(PORT,async()=>{console.log(`SEYMUR13 server on :${PORT}`);await initDb();await loadState();if(!ADMIN_API_KEY)console.warn('XƏBƏRDARLIQ: ADMIN_API_KEY təyin edilməyib — /api/trade, /api/close, /api/scanner, /api/balance, /api/positions, /api/notify deaktiv olacaq.');try{if(AUTO_TOP30){symbols=await discoverTop30();if(!symbols.includes(BTC_SYMBOL))symbols.unshift(BTC_SYMBOL);console.log('AUTO_TOP30: OKX-da real həcmə görə seçilən simvollar:',symbols.join(', '));}await loadInstruments();activeSymbols=symbols.filter(s=>state.instruments.has(s));const skipped=symbols.filter(s=>!state.instruments.has(s));if(skipped.length)console.warn('OKX SWAP-da tapılmadı, ötürüldü:',skipped.join(', '));for(const s of activeSymbols)for(const tf of [...TIMEFRAMES,MACRO_TF]){try{await fetchCandleHistory(s,tf);}catch(e){console.error(`Candle load failed ${s} ${tf}:`,e.message);}await new Promise(r=>setTimeout(r,250));}
     // Başlanğıc təsdiqi — server sükutla "işə düşüb amma heç nə göstərmir" vəziyyətinə düşəndə bunu görmək üçün
     const loadedOk=activeSymbols.filter(s=>getCandles(s,'15m').length>=60);

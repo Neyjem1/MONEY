@@ -237,6 +237,11 @@
   @keyframes glow{50%{filter:brightness(1.3)}}
   .g-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .g-two .hero b{font-size:22px}
+  .list-card,.tab-bar,button,.badge{user-select:none;-webkit-user-select:none}
+  .tap{cursor:pointer}.tap:active{transform:scale(.98)}
+  .tap-hint{margin-top:8px;font-size:10.5px;color:var(--muted);text-align:right}
+  #toast{position:fixed;left:20px;right:20px;bottom:100px;z-index:999;padding:13px;border-radius:16px;text-align:center;font-size:13px;background:rgba(20,26,48,.95);border:1px solid var(--edge);opacity:0;pointer-events:none;transition:opacity .2s}
+  #toast.show{opacity:1}
 </style>
 </head>
 <body>
@@ -471,6 +476,7 @@
   </div>
 </div>
 
+<div id="toast"></div>
 <!-- ===== BOTTOM TAB BAR ===== -->
 <div class="tab-bar">
   <button class="tab-btn active" data-tab="bazar">
@@ -777,14 +783,14 @@ async function trade(side, sym = sheetSymbol){
 }
 async function closePos(sym){
   const t = myOpen(sym);
-  if(!t) return note('Bu coin üzrə açıq mövqe yoxdur.');
+  if(!t){ toast('Bu coin üzrə açıq mövqe yoxdur'); return note('Bu coin üzrə açıq mövqe yoxdur.'); }
   try{
     const price = await lastPrice(sym);
     if(!t.open) return;
     t.now = price; t.open = false; t.pnl = pnlOf(t, price); t.closedAt = Date.now();
     saveTrades(); renderPositions(okxList); renderProfit();
-    note(`✓ Bağlandı: ${usd(t.pnl)}`);
-  }catch(e){ note('Qiymət alınmadı.'); }
+    note(`✓ Bağlandı: ${usd(t.pnl)}`); toast(`✓ ${prettySymbol(sym)} bağlandı: ${usd(t.pnl)}`); renderHistory(histList);
+  }catch(e){ note('Qiymət alınmadı.'); toast('Qiymət alınmadı, yenidən bas'); }
 }
 // OKX-də əvvəldən açıq qalan mövqe (server açıbsa) ayrıca göstərilir
 async function closeOkx(sym){
@@ -824,17 +830,19 @@ function renderPositions(list){
   }).join('');
   wrap.querySelectorAll('.lc-close-btn').forEach(b=>{ b.onclick = () => b.dataset.mine ? closePos(b.dataset.mine) : closeOkx(b.dataset.sym); });
 }
+let histList = [];
 function renderHistory(list){
+  histList = list || [];
   const wrap = $('historyList');
   const rows = (list||[]).slice(0,30);
   if(!rows.length){ wrap.innerHTML = '<div class="empty-state"><div class="es-icon">◇</div>Hələ siqnal yoxdur</div>'; return; }
   wrap.innerHTML = rows.map(s=>{
     const when = s.time ? new Date(s.time).toLocaleTimeString('az-AZ') : '--';
-    return `<div class="list-card">
+    return `<div class="list-card tap" data-open="${s.symbol}">
       <div class="lc-row">
         <div><div class="lc-sym">${prettySymbol(s.symbol)}</div><div class="lc-meta">${when}</div></div>
         <div class="lc-right"><span class="badge ${s.signal}">${s.signal}</span><div class="lc-meta" style="margin-top:5px;">${fmt(s.price,8)} · ${s.confidence!=null?s.confidence+'%':'--'}</div></div>
-      </div>
+      </div>${cardAction(s.symbol)}
     </div>`;
   }).join('');
 }
@@ -970,6 +978,21 @@ function posCard(t){
     <div class="lc-meta" style="margin:8px 0">Alış ${fmt(t.entry,8)} → indi ${fmt(now,8)} (qiymət ${sg(mv)}, komissiya daxil)</div>
     <button class="lc-close-btn" data-mine="${t.symbol}">BAĞLA (${usd(v)})</button></div>`;
 }
+function cardAction(sym){
+  const t = myOpen(sym);
+  if(!t) return '<div class="tap-hint">Açmaq üçün bas ›</div>';
+  const v = pnlOf(t, t.now||t.entry);
+  return `<button class="lc-close-btn" data-mine="${sym}">BAĞLA (${usd(v)})</button>`;
+}
+for(const id of ['historyList','pList']) $(id).addEventListener('click', e=>{
+  const b = e.target.closest('[data-mine]'); if(b) return closePos(b.dataset.mine);
+  const c = e.target.closest('[data-open]'); if(c) openSheet(c.dataset.open);
+});
+let toastTimer;
+function toast(m){
+  const t = $('toast'); t.textContent = m; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.classList.remove('show'), 2200);
+}
 $('pOpenList').addEventListener('click', e=>{ const b = e.target.closest('[data-mine]'); if(b) closePos(b.dataset.mine); });
 const usd = x => (x>0.004?'+':x<-0.004?'−':'') + '$' + Math.abs(x).toFixed(2);
 const tone = x => x>0.004?'pos':x<-0.004?'neg':'';
@@ -992,10 +1015,10 @@ function renderProfit(){
   $('pOpen').textContent = `${open.length} · ${usd(unreal)}`; $('pOpen').className = tone(unreal);
   $('pList').innerHTML = trades.filter(t=>!t.open).reverse().slice(0,40).map(t=>{
     const v = !t.open ? t.pnl : (t.now&&!t.gap ? pnlOf(t,t.now) : null);
-    return `<div class="list-card"><div class="lc-row">
+    return `<div class="list-card tap" data-open="${t.symbol}"><div class="lc-row">
       <div><div class="lc-sym">${prettySymbol(t.symbol)}</div><div class="lc-meta">${t.manual?'Öz':'Siqnal'} · ${t.side} · $${t.amt} · ${t.lev}x · giriş ${fmt(t.entry,8)}</div></div>
       <div class="lc-right"><div class="lc-val ${v==null?'':tone(v)}">${v==null?'--':usd(v)}</div><div class="lc-meta">${t.gap?'məlumat yoxdur':t.open?'açıq':'bağlandı'}</div></div>
-    </div></div>`;
+    </div>${cardAction(t.symbol)}</div>`;
   }).join('') || '<div class="empty-state"><div class="es-icon">◇</div>Hələ bağlanmış əməliyyat yoxdur<div class="es-sub">Mövqe bağlayanda burada görünəcək</div></div>';
 }
 function showOkx(list){

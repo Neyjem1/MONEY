@@ -239,13 +239,14 @@
   <!-- ===== QAZANC TAB ===== -->
   <section class="tab-panel" id="tab-qazanc">
     <div class="panel-title">Qazanc</div>
-    <div class="panel-sub">Virtual hesab: siqnalların nəticəsi, komissiya daxil. Bu telefonun gördüyü siqnallardan yığılır.</div>
+    <div class="panel-sub">Virtual hesab, komissiya daxil. Yuxarıda özün açdığın mövqelər; OKX-ə heç nə göndərilmir.</div>
     <div class="hero"><small>Bağlanmış xalis nəticə</small><b id="pTotal">--</b><span class="panel-sub" id="pSub"></span></div>
     <div class="settings-card">
       <div class="settings-row"><span>Qazandığımız</span><b class="pos" id="pGain">--</b></div>
       <div class="settings-row"><span>İtirdiyimiz</span><b class="neg" id="pLoss">--</b></div>
       <div class="settings-row"><span>Düz / səhv çıxan</span><b id="pWL">--</b></div>
-      <div class="settings-row"><span>Açıq siqnallar (indiki qiymətlə)</span><b id="pOpen">--</b></div>
+      <div class="settings-row"><span>Açıq mövqelərim (indiki qiymətlə)</span><b id="pOpen">--</b></div>
+      <div class="settings-row"><span>Siqnal izləməsi (avtomatik)</span><b id="pSig">--</b></div>
       <div class="settings-row"><span>OKX mövqeləri (UPL)</span><b id="pOkx">--</b></div>
     </div>
     <div id="pList"></div>
@@ -368,7 +369,7 @@
       <button class="btn-short" id="btnShort">SHORT AÇ</button>
       <button class="btn-close" id="btnClose">MÖVQENİ BAĞLA</button>
     </div>
-    <div class="sheet-note" id="apiNote">Trade etmək üçün Ayarlar-dan admin açarını daxil et.</div>
+    <div class="sheet-note" id="apiNote">Virtual rejim: LONG/SHORT/Bağla OKX-ə sifariş göndərmir.</div>
   </div>
 </div>
 
@@ -426,8 +427,8 @@ function authHeaders(){ return { 'X-API-Key': getApiKey() }; }
 function clearApiKey(){ localStorage.removeItem('seymur13ApiKey'); updateKeyIndicator(); }
 function updateKeyIndicator(){
   $('apiKeyInput').value = getApiKey();
-  $('apiNote').textContent = getApiKey() ? 'Trade düymələri aktivdir.' : 'Trade etmək üçün Ayarlar-dan admin açarını daxil et.';
-  $('apiNote').className = 'sheet-note' + (getApiKey() ? '' : ' warn');
+  $('apiNote').textContent = 'Virtual rejim: LONG/SHORT/Bağla OKX-ə sifariş göndərmir.';
+  $('apiNote').className = 'sheet-note';
 }
 $('btnKeySave').onclick = () => {
   const v = $('apiKeyInput').value.trim();
@@ -640,19 +641,45 @@ document.querySelectorAll('#chartTimeControls .time-btn').forEach(btn=>{
 });
 
 /* ---------- Ticarət ---------- */
+// Tətbiqdən açılan/bağlanan mövqelər VİRTUALDIR: OKX-ə heç bir sifariş göndərilmir
+async function lastPrice(sym){
+  const c = await fetch(`${API}/api/candles/${sym}/15m`).then(r=>r.json());
+  const p = Array.isArray(c) && c.length ? c[c.length-1].c : 0;
+  if(!(p>0)) throw new Error('Qiymət alınmadı');
+  return p;
+}
+const myOpen = sym => trades.find(t=>t.manual && t.open && t.symbol===sym);
 async function trade(side){
-  if(!lastAnalysis || lastAnalysis.signal !== side){ alert(`Hazırkı siqnal ${lastAnalysis?.signal||'WAIT'}-dir. ${side} açmaq təsdiqlənmir.`); return; }
-  if(!getApiKey()){ alert('Əvvəlcə Ayarlar-dan admin açarını daxil et.'); return; }
-  if(!confirm(`${side} ${prettySymbol(sheetSymbol)} əməliyyatını serverə göndərmək istəyirsən? Bu real OKX sifarişi ola bilər.`)) return;
+  const sym = sheetSymbol, r = analysisCache.get(sym);
+  if(!r || r.signal !== side){ alert(`Hazırkı siqnal ${r?.signal||'WAIT'}-dir. ${side} açmaq təsdiqlənmir.`); return; }
+  if(myOpen(sym)){ alert('Bu coin üzrə artıq açıq virtual mövqe var.'); return; }
+  const amt = Number(pref('amt')), lev = Number(pref('lev'));
+  if(!confirm(`VİRTUAL ${side} ${prettySymbol(sym)}: $${amt}, ${lev}x. OKX-ə heç nə göndərilmir.`)) return;
   try{
-    const resp = await fetch(`${API}/api/trade`,{method:'POST',headers:{'content-type':'application/json',...authHeaders()},body:JSON.stringify({symbol:sheetSymbol,side})});
-    if(resp.status===401){ clearApiKey(); alert('Admin açarı yanlış və ya boşdur.'); return; }
-    const r = await resp.json();
-    alert(r.ok ? 'Sifariş göndərildi.' : (r.error || 'Xəta baş verdi.'));
-    refreshState();
-  }catch(e){ alert('Server xətası: ' + e.message); }
+    const price = await lastPrice(sym);
+    if(myOpen(sym)) return;
+    const long = side==='LONG';
+    trades.push({manual:true,symbol:sym,side,entry:price,now:price,amt,lev,time:Date.now(),open:true,
+      sl: (long ? r.sl<price : r.sl>price) && r.sl>0 ? r.sl : null,
+      tp: (long ? r.tp2>price : r.tp2<price) && r.tp2>0 ? r.tp2 : null});
+    saveTrades(); renderPositions(okxList); renderProfit();
+    alert(`Virtual mövqe açıldı. Giriş: ${fmt(price,8)}`);
+  }catch(e){ alert('Xəta: ' + e.message); }
 }
 async function closePos(sym){
+  const t = myOpen(sym);
+  if(!t){ alert('Bu coin üzrə açıq virtual mövqe yoxdur.'); return; }
+  if(!confirm(`${prettySymbol(sym)} virtual mövqeyini bağlamaq istəyirsən?`)) return;
+  try{
+    const price = await lastPrice(sym);
+    if(!t.open) return;
+    t.now = price; t.open = false; t.pnl = pnlOf(t, price); t.closedAt = Date.now();
+    saveTrades(); renderPositions(okxList); renderProfit();
+    alert(`Bağlandı: ${usd(t.pnl)}`);
+  }catch(e){ alert('Xəta: ' + e.message); }
+}
+// OKX-də əvvəldən açıq qalan mövqe (server açıbsa) ayrıca göstərilir
+async function closeOkx(sym){
   if(!getApiKey()){ alert('Əvvəlcə Ayarlar-dan admin açarını daxil et.'); return; }
   if(!confirm(`${prettySymbol(sym)} mövqeyini bağlamaq istəyirsən?`)) return;
   try{
@@ -668,23 +695,32 @@ $('btnShort').onclick = () => trade('SHORT');
 $('btnClose').onclick = () => closePos(sheetSymbol);
 
 /* ---------- Mövqe / Tarixçə render ---------- */
+let okxList = [];
 function renderPositions(list){
+  okxList = list || [];
   showOkx(list);
   const wrap = $('positionsList');
   const open = (list||[]).filter(p=>Number(p.pos||0)!==0);
-  if(!open.length){ wrap.innerHTML = '<div class="empty-state"><div class="es-icon">◇</div>Açıq mövqe yoxdur<div class="es-sub">Siqnal gələndə buradan idarə edə bilərsən</div></div>'; return; }
-  wrap.innerHTML = open.map(p=>{
+  const mine = trades.filter(t=>t.manual && t.open).map(t=>{
+    const v = pnlOf(t, t.now||t.entry);
+    return `<div class="list-card"><div class="lc-row">
+      <div><div class="lc-sym">${prettySymbol(t.symbol)} · virtual</div><div class="lc-meta">${t.side} · $${t.amt} · ${t.lev}x @ ${fmt(t.entry,8)}</div><div class="lc-meta">stop ${t.sl?fmt(t.sl,8):'--'} · hədəf ${t.tp?fmt(t.tp,8):'--'}</div></div>
+      <div class="lc-right"><div class="lc-val ${tone(v)}">${usd(v)}</div><div class="lc-meta">${fmt(t.now,8)}</div></div>
+    </div><button class="lc-close-btn" data-mine="${t.symbol}">Mövqeni bağla</button></div>`;
+  }).join('');
+  if(!open.length && !mine){ wrap.innerHTML = '<div class="empty-state"><div class="es-icon">◇</div>Açıq mövqe yoxdur<div class="es-sub">LONG/SHORT ilə virtual mövqe aça bilərsən</div></div>'; return; }
+  wrap.innerHTML = mine + open.map(p=>{
     const dir = Number(p.pos) > 0 ? 'LONG' : 'SHORT';
     const upl = Number(p.upl||0);
     return `<div class="list-card">
       <div class="lc-row">
-        <div><div class="lc-sym">${prettySymbol(p.instId)}</div><div class="lc-meta">${dir} · ${fmt(Math.abs(Number(p.pos)),4)} @ ${fmt(Number(p.avgPx),8)}</div></div>
+        <div><div class="lc-sym">${prettySymbol(p.instId)} · OKX</div><div class="lc-meta">${dir} · ${fmt(Math.abs(Number(p.pos)),4)} @ ${fmt(Number(p.avgPx),8)}</div></div>
         <div class="lc-right"><div class="lc-val ${upl>=0?'pos':'neg'}">${upl>=0?'+':''}${fmt(upl,2)}</div><div class="lc-meta">UPL</div></div>
       </div>
       <button class="lc-close-btn" data-sym="${p.instId}">Mövqeni bağla</button>
     </div>`;
   }).join('');
-  wrap.querySelectorAll('.lc-close-btn').forEach(b=>{ b.onclick = () => closePos(b.dataset.sym); });
+  wrap.querySelectorAll('.lc-close-btn').forEach(b=>{ b.onclick = () => b.dataset.mine ? closePos(b.dataset.mine) : closeOkx(b.dataset.sym); });
 }
 function renderHistory(list){
   const wrap = $('historyList');
@@ -786,7 +822,7 @@ function trackSignals(list){
   let added = false;
   for(const s of [...list].sort((a,b)=>a.time-b.time)){
     if((s.signal!=='LONG'&&s.signal!=='SHORT') || !(s.price>0) || !(s.sl>0) || !(s.tp2>0) || !(s.time>resetAt)) continue;
-    if(trades.some(t=>t.symbol===s.symbol && (t.time===s.time || t.open || s.time<=t.closedAt))) continue;
+    if(trades.some(t=>!t.manual && t.symbol===s.symbol && (t.time===s.time || t.open || s.time<=t.closedAt))) continue;
     trades.push({symbol:s.symbol,side:s.signal,entry:s.price,sl:s.sl,tp:s.tp2,time:s.time,amt:Number(pref('amt')),lev:Number(pref('lev')),open:true});
     added = true;
   }
@@ -803,24 +839,31 @@ async function checkTrades(){
     for(const t of trades.filter(x=>x.open)){
       let c; try{ c = await fetch(`${API}/api/candles/${t.symbol}/15m`).then(r=>r.json()); }catch(e){ continue; }
       if(!Array.isArray(c) || !c.length) continue;
-      if(c[0].t > t.time){ t.gap = true; continue; }          // tarix çatmır: nəticə uydurulmur
+      if(c[0].t > t.time && !t.manual){ t.gap = true; continue; } // tarix çatmır: nəticə uydurulmur
       t.gap = false; t.now = c[c.length-1].c;
       for(const k of c){
         if(k.t <= t.time) continue;
         const long = t.side==='LONG';
-        const stop = long ? k.l<=t.sl : k.h>=t.sl, hit = long ? k.h>=t.tp : k.l<=t.tp;
+        const stop = t.sl && (long ? k.l<=t.sl : k.h>=t.sl), hit = t.tp && (long ? k.h>=t.tp : k.l<=t.tp);
         if(stop || hit){                                      // eyni şamda ikisi də: stop sayılır
           t.open = false; t.pnl = pnlOf(t, stop?t.sl:t.tp); t.closedAt = k.t + 900000; break;
         }
       }
+      if(t.manual && t.open){                                // açıldığı şamda da stop/hədəf yoxlanır
+        const long = t.side==='LONG', p = t.now;
+        const stop = t.sl && (long ? p<=t.sl : p>=t.sl), hit = t.tp && (long ? p>=t.tp : p<=t.tp);
+        if(stop || hit || pnlOf(t,p)<=-t.amt){ t.open = false; t.pnl = pnlOf(t, stop?t.sl:hit?t.tp:p); t.closedAt = Date.now(); }
+      }
     }
-    saveTrades(); renderProfit();
+    saveTrades(); renderProfit(); renderPositions(okxList);
   } finally { checking = false; }
 }
 const usd = x => (x>0.004?'+':x<-0.004?'−':'') + '$' + Math.abs(x).toFixed(2);
 const tone = x => x>0.004?'pos':x<-0.004?'neg':'';
 function renderProfit(){
-  const done = trades.filter(t=>!t.open), open = trades.filter(t=>t.open);
+  const done = trades.filter(t=>t.manual&&!t.open), open = trades.filter(t=>t.manual&&t.open);
+  const sigDone = trades.filter(t=>!t.manual&&!t.open), sigNet = sigDone.reduce((a,t)=>a+t.pnl,0);
+  $('pSig').textContent = `${sigDone.length} · ${usd(sigNet)}`; $('pSig').className = tone(sigNet);
   const gain = done.reduce((s,t)=>s+Math.max(0,t.pnl),0), loss = done.reduce((s,t)=>s+Math.min(0,t.pnl),0), net = gain+loss;
   const wins = done.filter(t=>t.pnl>0).length;
   const unreal = open.filter(t=>t.now&&!t.gap).reduce((s,t)=>s+pnlOf(t,t.now),0);
@@ -832,10 +875,10 @@ function renderProfit(){
   $('pList').innerHTML = trades.slice().reverse().slice(0,40).map(t=>{
     const v = !t.open ? t.pnl : (t.now&&!t.gap ? pnlOf(t,t.now) : null);
     return `<div class="list-card"><div class="lc-row">
-      <div><div class="lc-sym">${prettySymbol(t.symbol)}</div><div class="lc-meta">${t.side} · $${t.amt} · ${t.lev}x · giriş ${fmt(t.entry,8)}</div></div>
+      <div><div class="lc-sym">${prettySymbol(t.symbol)}</div><div class="lc-meta">${t.manual?'Öz':'Siqnal'} · ${t.side} · $${t.amt} · ${t.lev}x · giriş ${fmt(t.entry,8)}</div></div>
       <div class="lc-right"><div class="lc-val ${v==null?'':tone(v)}">${v==null?'--':usd(v)}</div><div class="lc-meta">${t.gap?'məlumat yoxdur':t.open?'açıq':'bağlandı'}</div></div>
     </div></div>`;
-  }).join('') || '<div class="empty-state"><div class="es-icon">◇</div>Hələ virtual əməliyyat yoxdur<div class="es-sub">LONG/SHORT siqnalı gələndə burada görünəcək</div></div>';
+  }).join('') || '<div class="empty-state"><div class="es-icon">◇</div>Hələ virtual əməliyyat yoxdur<div class="es-sub">LONG/SHORT açanda burada görünəcək</div></div>';
 }
 function showOkx(list){
   const open = (list||[]).filter(p=>Number(p.pos||0)!==0), v = open.reduce((s,p)=>s+Number(p.upl||0),0);
@@ -853,7 +896,7 @@ $('btnVReset').onclick = () => {
 };
 applyPrefs(); renderProfit(); showOkx([]); checkTrades();
 document.querySelector(`.tab-btn[data-tab="${pref('home')}"]`)?.click();
-setInterval(checkTrades, 30000);
+setInterval(checkTrades, 10000);
 
 /* ---------- INIT ---------- */
 renderGrid();

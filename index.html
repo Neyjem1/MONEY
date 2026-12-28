@@ -403,6 +403,11 @@
     </div>
 
     <div class="settings-card">
+      <h4>Radar, Test və ikili opsion</h4>
+      <div class="settings-btns"><a class="btn-outline" href="klassik.html" style="text-align:center;text-decoration:none;display:block;padding:12px;color:var(--text)">Köhnə ekranı aç</a></div>
+    </div>
+
+    <div class="settings-card">
       <h4>Balans</h4>
       <div class="settings-row"><span>USDT (mövcud)</span><b id="stBalance">--</b></div>
     </div>
@@ -461,6 +466,7 @@
       </div>
     </div>
 
+    <div class="extra-box" id="radarBox"></div>
     <div class="extra-box">
       <div class="row"><span>📅 Makro trend (1D)</span><b id="exMacro">--</b></div>
       <div class="row"><span>📊 Gözlənilən aralıq (4H)</span><b id="exRange4h">--</b></div>
@@ -657,9 +663,18 @@ function approxLeverage(confidence, atrPct){
 function fmtRange(range){ if(!range) return '--'; return `${fmt(range.low,2)} – ${fmt(range.high,2)}`; }
 
 let lastAnalysis = null;
+function renderRadar(r){
+  const rd = r.radar, c = r.classic, row = (a,b) => `<div class="row"><span>${a}</span><b>${b}</b></div>`;
+  if(!rd){ $('radarBox').innerHTML = ''; return; }
+  $('radarBox').innerHTML = row('📡 Radar balı', `${r.confidence}/100${r.grade?' · '+r.grade:''}`)
+    + row('🧩 Uyğun qat', `${rd.aligned}/${rd.total}`)
+    + (c ? row('🗳 15 göstərici səsverməsi', `${c.signal} · 🟢${c.longs} 🔴${c.shorts} / 4`) : '')
+    + (r.signal==='WAIT' && rd.failed?.length ? `<div class="lc-meta" style="margin-top:6px">Çatmayan: ${rd.failed.join('; ')}</div>` : '');
+}
 function renderSheet(r){
   if(!r || r.error || r.symbol !== sheetSymbol) return;
   lastAnalysis = r;
+  renderRadar(r);
   $('sheetPrice').textContent = '$' + fmt(r.price, r.price<10?4:2);
   const sigEl = $('sigSignal'), boxEl = $('signalBox');
   sigEl.textContent = r.signal; sigEl.className = 'signal-value ' + r.signal;

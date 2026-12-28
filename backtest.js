@@ -126,7 +126,7 @@ async function fetchHistory(symbol,tf,days){
 function simulate(candles, minConfidence){
   const trades=[]; let i=200; // ilk 200 şam yalnız indikatorların isinməsi üçün
   while(i<candles.length-1){
-    const window=candles.slice(0,i+1);
+    const window=candles.slice(Math.max(0,i+1-400),i+1);   // sürüşən 400 şam
     const r=analyze(window);
     if(r && r.signal!=='WAIT' && r.confidence>=minConfidence && r.sl){
       // Sonrakı şamlarda SL və ya TP2-yə kim daha tez toxunur, onu tap (max 200 şam irəli baxır)

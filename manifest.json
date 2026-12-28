@@ -1,7 +1,7 @@
 {
   "name": "SEYMUR13 PRO",
   "short_name": "SEYMUR13",
-  "description": "OKX SWAP radar siqnal botu — çox-qatlı üst-üstə gəlmə analizi",
+  "description": "OKX SWAP bazarı üçün çox-timeframe siqnal botu — 20 coin, 15m/30m/1H/4H konfluensiya",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

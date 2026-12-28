@@ -199,6 +199,36 @@
   .pick button.on{border-color:var(--brass);color:var(--brass)}
   html[data-size="big"] .app-body{zoom:1.1}
   html[data-anim="0"] *{animation:none!important;transition:none!important}
+
+  /* ===== ŞÜŞƏ (GLASS) GÖRÜNÜŞ ===== */
+  :root{--glass:linear-gradient(145deg,rgba(255,255,255,.13),rgba(255,255,255,.035));--edge:rgba(255,255,255,.16);--line:rgba(255,255,255,.12);--line-soft:rgba(255,255,255,.08);--muted:#a9bbd0}
+  body{background:#070a14}
+  body::before{content:'';position:fixed;inset:-20%;z-index:-1;pointer-events:none;background:
+    radial-gradient(38% 30% at 18% 22%,rgba(88,101,242,.55),transparent 70%),
+    radial-gradient(34% 28% at 85% 30%,rgba(224,181,100,.40),transparent 70%),
+    radial-gradient(40% 30% at 25% 78%,rgba(20,184,166,.38),transparent 70%),
+    radial-gradient(36% 30% at 82% 82%,rgba(236,72,153,.30),transparent 70%)}
+  .coin-card,.list-card,.settings-card,.hero,.extra-box,.tf-grid,.confluence-row,.signal-box{background:var(--glass);border:1px solid var(--edge);border-radius:24px;backdrop-filter:blur(22px) saturate(170%);-webkit-backdrop-filter:blur(22px) saturate(170%);box-shadow:0 14px 40px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.14)}
+  .settings-card{padding:18px}
+  .settings-card h4{display:flex;align-items:center;gap:10px;font-size:12px;color:#e8eef7}
+  .ic{font-style:normal;width:34px;height:34px;display:grid;place-items:center;border-radius:12px;background:var(--glass);border:1px solid var(--edge);font-size:16px}
+  .top-bar{background:rgba(10,14,28,.45);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border-bottom:1px solid var(--edge)}
+  .tab-bar{left:10px;right:10px;bottom:calc(8px + env(safe-area-inset-bottom));border-radius:26px;background:rgba(20,26,48,.55);backdrop-filter:blur(26px) saturate(180%);-webkit-backdrop-filter:blur(26px) saturate(180%);border:1px solid var(--edge);box-shadow:0 16px 40px rgba(0,0,0,.5);overflow:hidden}
+  .tab-btn .tlabel{font-size:9.5px}
+  .tab-btn.active{background:rgba(255,255,255,.10)}
+  .app-body{padding-bottom:96px}
+  .panel-title{font-size:24px}
+  .sheet{background:rgba(16,21,40,.82);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);border-top:1px solid var(--edge)}
+  .pick button,.btn-outline,.time-btn{background:rgba(255,255,255,.07);border:1px solid var(--edge);border-radius:14px}
+  .pick button.on{background:rgba(255,255,255,.18);border-color:var(--brass);box-shadow:0 0 18px rgba(224,181,100,.28)}
+  input.key-input,select.key-input{background:rgba(0,0,0,.28)!important;border:1px solid var(--edge)!important;border-radius:14px!important}
+  select.key-input option{background:#111827}
+  .btn-long,.btn-short,.btn-close,.btn-brass{border-radius:16px;box-shadow:0 8px 22px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.3)}
+  .g-price{display:flex;justify-content:space-between;align-items:baseline;margin:6px 0}
+  .g-price b{font:700 22px var(--font-mono)}
+  .g-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  .g-btns button,#gClose{padding:15px;border:0;font-weight:700}
+  .g-pos{display:flex;justify-content:space-between;align-items:center;margin:12px 0 8px;padding:12px;border-radius:16px;border:1px solid var(--edge);background:rgba(0,0,0,.22);font-size:14px}
 </style>
 </head>
 <body>
@@ -259,14 +289,19 @@
     <div class="panel-sub">Keçmiş qiymətlərlə hesablanır. Gələcəyi göstərmir.</div>
     <div class="settings-card">
       <select id="gSym" class="key-input" style="width:100%;background:var(--ink);border:1px solid var(--line);border-radius:12px;padding:12px;color:var(--text);font-size:15px"></select>
-      <h4 style="margin-top:14px">Məbləğ</h4>
+      <h4 style="margin-top:14px">Hesablama məbləği (alış Ayarlardakı məbləğlə edilir)</h4>
       <div class="pick" id="gAmt"><button data-v="10">$10</button><button data-v="50">$50</button><button data-v="100" class="on">$100</button><button data-v="1000">$1000</button></div>
       <h4>Leverage</h4>
       <div class="pick" id="gLev"><button data-v="1" class="on">1x</button><button data-v="3">3x</button><button data-v="5">5x</button></div>
       <h4>Qrafikin müddəti</h4>
       <div class="pick" id="gRange"><button data-v="6">1 gün</button><button data-v="42">1 həftə</button><button data-v="180" class="on">1 ay</button><button data-v="1000">Hamısı</button></div>
-      <canvas id="gChart" style="width:100%;height:180px"></canvas>
+      <div class="g-price"><span>İndiki qiymət</span><b id="gPrice">--</b></div>
+      <canvas id="gChart" style="width:100%;height:240px"></canvas>
+      <div class="g-btns"><button class="btn-long" id="gLong">LONG AL</button><button class="btn-short" id="gShort">SHORT AL</button></div>
+      <div id="gPos"></div>
+      <div class="sheet-note" id="gNote"></div>
     </div>
+    <div id="gFore"></div>
     <div id="gOut"></div>
   </section>
 
@@ -289,7 +324,7 @@
 
     <div class="settings-card">
       <h4>Admin API açarı</h4>
-      <div class="panel-sub" style="margin-bottom:10px;">LONG/SHORT/Bağla düymələri və balans üçün serverdəki <code>ADMIN_API_KEY</code> ilə eyni açarı daxil et. Açar yalnız bu telefonda saxlanılır.</div>
+      <div class="panel-sub" style="margin-bottom:10px;">Balans, skaner və Telegram testi üçün serverdəki <code>ADMIN_API_KEY</code> ilə eyni açarı daxil et. Açar yalnız bu telefonda saxlanılır.</div>
       <input type="password" id="apiKeyInput" class="key-input" placeholder="Admin API açarı" autocomplete="off" autocapitalize="off" spellcheck="false">
       <div class="pick" style="margin-top:10px"><button type="button" id="btnKeyShow">Göstər</button><button type="button" id="btnKeyCheck">Açarı yoxla</button></div>
       <div class="panel-sub" id="keyState" style="margin:0 0 10px"></div>
@@ -708,12 +743,11 @@ async function lastPrice(sym){
   return p;
 }
 const myOpen = sym => trades.find(t=>t.manual && t.open && t.symbol===sym);
-const note = m => { $('apiNote').textContent = m; };
+const note = m => { $('apiNote').textContent = m; $('gNote').textContent = m; };
 const bankNow = () => Number(pref('bank')) + trades.filter(t=>t.manual&&!t.open).reduce((a,t)=>a+t.pnl,0);
 const inUse = () => trades.filter(t=>t.manual&&t.open).reduce((a,t)=>a+t.amt,0);
 let busy = false;
-async function trade(side){
-  const sym = sheetSymbol;
+async function trade(side, sym = sheetSymbol){
   if(busy || !sym) return;
   if(myOpen(sym)) return note('Bu coin artıq alınıb.');
   const amt = Number(pref('amt')), lev = Number(pref('lev'));
@@ -1040,7 +1074,97 @@ async function gLoad(){
   const req = ++gReq; let c = [];
   try{ c = await fetch(`${API}/api/candles/${sel.value}/4H`).then(r=>r.json()); }catch(e){}
   if(req!==gReq) return;
-  gData = Array.isArray(c) ? c : []; gDraw();
+  gData = Array.isArray(c) ? c : []; gDraw(); gTick();
+}
+// hər 5 saniyədə: canlı qiymət, son şam və açıq mövqe
+let gNow = 0;
+async function gTick(){
+  if(!$('tab-qrafik').classList.contains('active') || !gData.length) return;
+  const sym = $('gSym').value;
+  try{
+    const p = await lastPrice(sym);
+    if(sym!==$('gSym').value) return;
+    gNow = p;
+    const k = gData[gData.length-1]; k.c = p; k.h = Math.max(k.h,p); k.l = Math.min(k.l,p);
+  }catch(e){ gNow = 0; }
+  gChart(); gPosition();
+}
+function gPosition(){
+  const sym = $('gSym').value, t = myOpen(sym);
+  $('gPrice').textContent = gNow ? fmt(gNow,8) : 'alınmadı';
+  if(!t){ $('gPos').innerHTML = ''; return; }
+  const v = pnlOf(t, gNow||t.now||t.entry);
+  $('gPos').innerHTML = `<div class="g-pos"><div><b>${t.side}</b> · $${t.amt} · ${t.lev}x<div class="lc-meta">giriş ${fmt(t.entry,8)}</div></div><b class="${tone(v)}">${usd(v)}</b></div><button class="btn-close" id="gClose" style="width:100%">MÖVQEYİMİ BAĞLA</button>`;
+  $('gClose').onclick = async () => { await closePos(sym); gPosition(); gChart(); };
+}
+// 4 saatlıq dəyişmələrin orta yayınması: yalnız dalğalanmanın ölçüsü, istiqamət yoxdur
+function gSigma(){
+  const r = []; for(let i=1;i<gData.length;i++) r.push(Math.log(gData[i].c/gData[i-1].c));
+  if(r.length<360) return 0;
+  const m = r.reduce((a,b)=>a+b,0)/r.length;
+  return Math.sqrt(r.reduce((a,b)=>a+(b-m)**2,0)/(r.length-1));
+}
+const phi = x => { const t = 1/(1+0.2316419*Math.abs(x)); const q = Math.exp(-x*x/2)*0.3989423*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274)))); return x>0?1-q:q; };
+function gChart(){
+  if(!gData.length) return;
+  const range = gVal('gRange'), data = gData.slice(-range), cv = $('gChart'), w = cv.clientWidth||320, h = 240, d = window.devicePixelRatio||1;
+  cv.width = w*d; cv.height = h*d; const g = cv.getContext('2d'); g.scale(d,d);
+  const sig = gSigma(), now = data[data.length-1].c, fan = sig && range>=180 ? 180 : 0;
+  const band = (k,z) => now*Math.exp(z*sig*Math.sqrt(k));
+  const t = myOpen($('gSym').value);
+  let lo = Math.min(...data.map(x=>x.l)), hi = Math.max(...data.map(x=>x.h));
+  if(fan){ lo = Math.min(lo,band(fan,-1.2816)); hi = Math.max(hi,band(fan,1.2816)); }
+  if(t){ lo = Math.min(lo,t.entry); hi = Math.max(hi,t.entry); }
+  const right = 4, step = (w-right)/(data.length+fan);
+  const Y = p => 14+(hi-p)/((hi-lo)||1)*(h-28), X = i => i*step+step/2;
+  if(fan){
+    const x0 = X(data.length-1);
+    for(const [z,a] of [[1.2816,.13],[0.6745,.24]]){
+      g.fillStyle = `rgba(143,186,255,${a})`; g.beginPath(); g.moveTo(x0,Y(now));
+      for(let k=6;k<=fan;k+=6) g.lineTo(X(data.length-1+k),Y(band(k,z)));
+      for(let k=fan;k>=6;k-=6) g.lineTo(X(data.length-1+k),Y(band(k,-z)));
+      g.closePath(); g.fill();
+    }
+  }
+  const up = '#3ee6a0', down = '#ff6b6b';
+  if(data.length*3 <= w){
+    data.forEach((k,i)=>{
+      g.strokeStyle = g.fillStyle = k.c>=k.o ? up : down;
+      g.beginPath(); g.moveTo(X(i),Y(k.h)); g.lineTo(X(i),Y(k.l)); g.stroke();
+      g.fillRect(X(i)-step*.35, Y(Math.max(k.o,k.c)), Math.max(1,step*.7), Math.max(1,Math.abs(Y(k.o)-Y(k.c))));
+    });
+  }else{
+    g.strokeStyle = now>=data[0].c?up:down; g.lineWidth = 1.6; g.beginPath();
+    data.forEach((k,i)=>i?g.lineTo(X(i),Y(k.c)):g.moveTo(X(i),Y(k.c))); g.stroke(); g.lineWidth = 1;
+  }
+  const line = (p,color,label,dy) => {
+    g.strokeStyle = g.fillStyle = color; g.setLineDash([4,4]); g.beginPath(); g.moveTo(0,Y(p)); g.lineTo(w,Y(p)); g.stroke(); g.setLineDash([]);
+    g.font = '11px sans-serif'; const txt = `${label} ${fmt(p,8)}`; g.fillText(txt, label==='giriş' ? w-g.measureText(txt).width-4 : 4, Y(p)+dy);
+  };
+  line(now,'#ffffff','indi',-4);
+  if(t) line(t.entry,'#e0b564','giriş',12);
+}
+function gForecast(){
+  const sig = gSigma(), box = $('gFore');
+  if(!sig){ box.innerHTML = '<div class="settings-card"><h4>Bir ay sonra</h4>Hesablamaq üçün kifayət qədər tarixçə yoxdur.</div>'; return; }
+  const now = gData[gData.length-1].c, sm = sig*Math.sqrt(180), lev = gVal('gLev'), amt = gVal('gAmt');
+  const at = z => fmt(now*Math.exp(z*sm),8), pct = z => ((Math.exp(z*sm)-1)*100).toFixed(0);
+  let inside = 0, n = 0;
+  for(let i=360;i+180<gData.length;i++){                 // yoxlama: aralıq yalnız o günə qədərki məlumatla qurulur
+    const r = []; for(let k=i-359;k<=i;k++) r.push(Math.log(gData[k].c/gData[k-1].c));
+    const s2 = Math.sqrt(r.reduce((a,b)=>a+b*b,0)/r.length*180);
+    n++; if(Math.abs(Math.log(gData[i+180].c/gData[i].c)) <= 1.2816*s2) inside++;
+  }
+  const row = (a,b) => `<div class="settings-row"><span>${a}</span><b>${b}</b></div>`;
+  const liq = dir => Math.min(100, Math.round(200*phi(-Math.abs(Math.log(1-dir*0.995/lev))/sm)));
+  box.innerHTML = `<div class="settings-card"><h4>Bir ay sonra: ehtimal aralığı</h4>`
+    + row('Hər iki halın birində', `${at(-0.6745)} – ${at(0.6745)}`)
+    + row('10 haldan 8-ində', `${at(-1.2816)} – ${at(1.2816)}`)
+    + row('Faizlə (8/10)', `${pct(-1.2816)}% … +${pct(1.2816)}%`)
+    + row(`$${amt} LONG ${lev}x, 8/10 aralığı`, `${usd(Math.max(-amt,amt*lev*(Math.exp(-1.2816*sm)-1)))} … ${usd(amt*lev*(Math.exp(1.2816*sm)-1))}`)
+    + (lev>1 ? row(`${lev}x-də pulun hamısı gedə bilər`, `LONG ≈${liq(1)}% · SHORT ≈${liq(-1)}%`) : '')
+    + row('Bu üsulun keçmişdə tutma nisbəti', n ? Math.round(inside*100/n)+'%' : 'yoxlamaq üçün tarixçə azdır')
+    + `<div class="panel-sub" style="margin:12px 0 0">Son ${Math.round(gData.length/6)} günün dalğalanmasından statistik hesablamadır. İstiqaməti (qalxacaq, yoxsa düşəcək) göstərmir. Xəbər olanda qiymət aralıqdan kənara çıxa bilər.</div></div>`;
 }
 // pəncərə daxilində qiymət likvidasiya həddinə çatıbsa, bütün məbləğ itir
 function gResult(i, n, dir, amt, lev){
@@ -1049,15 +1173,8 @@ function gResult(i, n, dir, amt, lev){
   return Math.max(-amt, amt*lev*(dir*(gData[i+n].c/entry-1) - Number(pref('fee'))/100));
 }
 function gDraw(){
-  const amt = gVal('gAmt'), lev = gVal('gLev'), pts = gData.slice(-gVal('gRange')-1).map(x=>x.c);
-  const cv = $('gChart'), w = cv.clientWidth||320, h = 180, d = window.devicePixelRatio||1;
-  cv.width = w*d; cv.height = h*d; const g = cv.getContext('2d'); g.scale(d,d);
-  if(pts.length>1){
-    const lo = Math.min(...pts), hi = Math.max(...pts), up = pts[pts.length-1]>=pts[0];
-    g.strokeStyle = up?'#33c17f':'#e35b4f'; g.lineWidth = 2; g.beginPath();
-    pts.forEach((p,i)=>{ const x=i*w/(pts.length-1), y=h-18-(p-lo)/((hi-lo)||1)*(h-36); i?g.lineTo(x,y):g.moveTo(x,y); }); g.stroke();
-    g.fillStyle = '#7891a8'; g.font = '11px sans-serif'; g.fillText(fmt(hi,8),4,11); g.fillText(fmt(lo,8),4,h-3);
-  }
+  const amt = gVal('gAmt'), lev = gVal('gLev');
+  gChart(); gForecast(); gPosition();
   const row = (a,b,c='') => `<div class="settings-row"><span>${a}</span><b class="${c}">${b}</b></div>`;
   $('gOut').innerHTML = [['1 gün',6],['1 həftə',42],['1 ay',180]].map(([name,n])=>{
     const count = gData.length - n;
@@ -1080,8 +1197,12 @@ function gDraw(){
 ['gAmt','gLev','gRange'].forEach(id=>$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{
   $(id).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); gDraw();
 }));
-$('gSym').onchange = gLoad;
+$('gSym').onchange = () => { gData = []; gNow = 0; $('gNote').textContent = ''; $('gPos').innerHTML = ''; gLoad(); };
+for(const [id,side] of [['gLong','LONG'],['gShort','SHORT']]) $(id).onclick = async () => { const sym = $('gSym').value; if(!sym) return; await trade(side, sym); gPosition(); gChart(); };
+setInterval(gTick, 5000);
 document.querySelector('.tab-btn[data-tab="qrafik"]').addEventListener('click', ()=>setTimeout(gLoad,0));
+const ICONS = {'Server statusu':'📡','Admin API açarı':'🔑','Balans':'💳','Görünüş':'🎨','Əsas balans':'💼','Hər coinə':'🪙','Leverage':'⚡','Açılış səhifəsi':'🏠','Yeni siqnal':'🔔','Bazar filtri':'🔎','Virtual komissiya':'🧾','Ekran':'📱','Alətlər':'🧰'};
+document.querySelectorAll('#tab-ayarlar h4').forEach(e=>{ const k = Object.keys(ICONS).find(x=>e.textContent.trim().startsWith(x)); if(k) e.innerHTML = `<i class="ic">${ICONS[k]}</i>` + e.innerHTML; });
 applyPrefs(); keepAwake(); renderProfit(); showOkx([]); checkTrades();
 document.querySelector(`.tab-btn[data-tab="${pref('home')}"]`)?.click();
 setInterval(checkTrades, 10000);

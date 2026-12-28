@@ -240,7 +240,8 @@
   <section class="tab-panel" id="tab-qazanc">
     <div class="panel-title">Qazanc</div>
     <div class="panel-sub">Virtual hesab, komissiya daxil. Yuxarıda özün açdığın mövqelər; OKX-ə heç nə göndərilmir.</div>
-    <div class="hero"><small>Bağlanmış xalis nəticə</small><b id="pTotal">--</b><span class="panel-sub" id="pSub"></span></div>
+    <div class="hero"><small>Əsas balans</small><b id="pBank">--</b><span class="panel-sub" id="pBankSub"></span></div>
+    <div class="hero"><small>Ümumi qazanc / zərər (bağlanmış)</small><b id="pTotal">--</b><span class="panel-sub" id="pSub"></span></div>
     <div class="settings-card">
       <div class="settings-row"><span>Qazandığımız</span><b class="pos" id="pGain">--</b></div>
       <div class="settings-row"><span>İtirdiyimiz</span><b class="neg" id="pLoss">--</b></div>
@@ -250,6 +251,23 @@
       <div class="settings-row"><span>OKX mövqeləri (UPL)</span><b id="pOkx">--</b></div>
     </div>
     <div id="pList"></div>
+  </section>
+
+  <!-- ===== QRAFİKLƏR TAB ===== -->
+  <section class="tab-panel" id="tab-qrafik">
+    <div class="panel-title">Qrafiklər</div>
+    <div class="panel-sub">Keçmiş qiymətlərlə hesablanır. Gələcəyi göstərmir.</div>
+    <div class="settings-card">
+      <select id="gSym" class="key-input" style="width:100%;background:var(--ink);border:1px solid var(--line);border-radius:12px;padding:12px;color:var(--text);font-size:15px"></select>
+      <h4 style="margin-top:14px">Məbləğ</h4>
+      <div class="pick" id="gAmt"><button data-v="10">$10</button><button data-v="50">$50</button><button data-v="100" class="on">$100</button><button data-v="1000">$1000</button></div>
+      <h4>Leverage</h4>
+      <div class="pick" id="gLev"><button data-v="1" class="on">1x</button><button data-v="3">3x</button><button data-v="5">5x</button></div>
+      <h4>Qrafikin müddəti</h4>
+      <div class="pick" id="gRange"><button data-v="6">1 gün</button><button data-v="42">1 həftə</button><button data-v="180" class="on">1 ay</button><button data-v="1000">Hamısı</button></div>
+      <canvas id="gChart" style="width:100%;height:180px"></canvas>
+    </div>
+    <div id="gOut"></div>
   </section>
 
   <!-- ===== AYARLAR TAB ===== -->
@@ -289,7 +307,9 @@
     </div>
 
     <div class="settings-card">
-      <h4>Virtual hesab: məbləğ</h4>
+      <h4>Əsas balans (başlanğıc)</h4>
+      <div class="pick" data-pref="bank"><button data-v="50">$50</button><button data-v="100">$100</button><button data-v="500">$500</button><button data-v="1000">$1000</button></div>
+      <h4>Hər coinə qoyulan məbləğ</h4>
       <div class="pick" data-pref="amt"><button data-v="10">$10</button><button data-v="25">$25</button><button data-v="50">$50</button><button data-v="100">$100</button></div>
       <h4>Leverage</h4>
       <div class="pick" data-pref="lev"><button data-v="1">1x</button><button data-v="2">2x</button><button data-v="3">3x</button><button data-v="5">5x</button></div>
@@ -401,7 +421,7 @@
       <button class="btn-short" id="btnShort">SHORT AÇ</button>
       <button class="btn-close" id="btnClose">MÖVQENİ BAĞLA</button>
     </div>
-    <div class="sheet-note" id="apiNote">Virtual rejim: LONG/SHORT/Bağla OKX-ə sifariş göndərmir.</div>
+    <div class="sheet-note" id="apiNote"></div>
   </div>
 </div>
 
@@ -422,6 +442,10 @@
   <button class="tab-btn" data-tab="qazanc">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M15 9c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .9-3 2.2 0 3 6 1.5 6 4.5 0 1.4-1.3 2.3-3 2.3-1.4 0-2.6-.6-3.1-1.7M12 6v12"/></svg>
     <span class="tlabel">Qazanc</span>
+  </button>
+  <button class="tab-btn" data-tab="qrafik">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4v16h16M7 15l4-5 3 3 5-7"/></svg>
+    <span class="tlabel">Qrafiklər</span>
   </button>
   <button class="tab-btn" data-tab="ayarlar">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
@@ -459,7 +483,7 @@ function authHeaders(){ return { 'X-API-Key': getApiKey() }; }
 function clearApiKey(){ localStorage.removeItem('seymur13ApiKey'); updateKeyIndicator(); }
 function updateKeyIndicator(){
   $('apiKeyInput').value = getApiKey();
-  $('apiNote').textContent = 'Virtual rejim: LONG/SHORT/Bağla OKX-ə sifariş göndərmir.';
+  $('apiNote').textContent = '';
   $('apiNote').className = 'sheet-note';
 }
 $('btnKeySave').onclick = () => {
@@ -555,6 +579,7 @@ async function refreshAllAnalysis(){
 
 /* ---------- Coin detail sheet ---------- */
 function openSheet(sym){
+  $('apiNote').textContent = '';
   sheetSymbol = sym;
   $('sheetSym').textContent = prettySymbol(sym);
   $('sheetSymFull').textContent = sym;
@@ -616,8 +641,8 @@ function renderSheet(r){
       if(cell && t){ cell.textContent = t.signal; cell.className = 'tf-sig ' + t.signal; }
     }
   }
-  $('btnLong').disabled = r.signal !== 'LONG';
-  $('btnShort').disabled = r.signal !== 'SHORT';
+  $('btnLong').disabled = false;
+  $('btnShort').disabled = false;
 }
 
 /* ---------- Chart ---------- */
@@ -683,34 +708,38 @@ async function lastPrice(sym){
   return p;
 }
 const myOpen = sym => trades.find(t=>t.manual && t.open && t.symbol===sym);
+const note = m => { $('apiNote').textContent = m; };
+const bankNow = () => Number(pref('bank')) + trades.filter(t=>t.manual&&!t.open).reduce((a,t)=>a+t.pnl,0);
+const inUse = () => trades.filter(t=>t.manual&&t.open).reduce((a,t)=>a+t.amt,0);
+let busy = false;
 async function trade(side){
-  const sym = sheetSymbol, r = analysisCache.get(sym);
-  if(!r || r.signal !== side){ alert(`Hazırkı siqnal ${r?.signal||'WAIT'}-dir. ${side} açmaq təsdiqlənmir.`); return; }
-  if(myOpen(sym)){ alert('Bu coin üzrə artıq açıq virtual mövqe var.'); return; }
+  const sym = sheetSymbol;
+  if(busy || !sym) return;
+  if(myOpen(sym)) return note('Bu coin artıq alınıb.');
   const amt = Number(pref('amt')), lev = Number(pref('lev'));
-  if(!confirm(`VİRTUAL ${side} ${prettySymbol(sym)}: $${amt}, ${lev}x. OKX-ə heç nə göndərilmir.`)) return;
+  if(bankNow() - inUse() < amt - 0.001) return note('Sərbəst balans çatmır.');
+  busy = true;
   try{
-    const price = await lastPrice(sym);
-    if(myOpen(sym)) return;
-    const long = side==='LONG';
+    const price = await lastPrice(sym), r = analysisCache.get(sym), long = side==='LONG';
+    const same = r && r.signal===side;   // stop/hədəf yalnız siqnal eyni istiqamətdə olanda
     trades.push({fee:Number(pref('fee'))/100,manual:true,symbol:sym,side,entry:price,now:price,amt,lev,time:Date.now(),open:true,
-      sl: (long ? r.sl<price : r.sl>price) && r.sl>0 ? r.sl : null,
-      tp: (long ? r.tp2>price : r.tp2<price) && r.tp2>0 ? r.tp2 : null});
+      sl: same && r.sl>0 && (long ? r.sl<price : r.sl>price) ? r.sl : null,
+      tp: same && r.tp2>0 && (long ? r.tp2>price : r.tp2<price) ? r.tp2 : null});
     saveTrades(); renderPositions(okxList); renderProfit();
-    alert(`Virtual mövqe açıldı. Giriş: ${fmt(price,8)}`);
-  }catch(e){ alert('Xəta: ' + e.message); }
+    note(`✓ ${side} · $${amt} · ${fmt(price,8)}`);
+  }catch(e){ note('Qiymət alınmadı.'); }
+  finally{ busy = false; }
 }
 async function closePos(sym){
   const t = myOpen(sym);
-  if(!t){ alert('Bu coin üzrə açıq virtual mövqe yoxdur.'); return; }
-  if(!confirm(`${prettySymbol(sym)} virtual mövqeyini bağlamaq istəyirsən?`)) return;
+  if(!t) return note('Bu coin üzrə açıq mövqe yoxdur.');
   try{
     const price = await lastPrice(sym);
     if(!t.open) return;
     t.now = price; t.open = false; t.pnl = pnlOf(t, price); t.closedAt = Date.now();
     saveTrades(); renderPositions(okxList); renderProfit();
-    alert(`Bağlandı: ${usd(t.pnl)}`);
-  }catch(e){ alert('Xəta: ' + e.message); }
+    note(`✓ Bağlandı: ${usd(t.pnl)}`);
+  }catch(e){ note('Qiymət alınmadı.'); }
 }
 // OKX-də əvvəldən açıq qalan mövqe (server açıbsa) ayrıca göstərilir
 async function closeOkx(sym){
@@ -847,7 +876,7 @@ const store = {
   get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
   set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
 };
-const PREF = {accent:'gold',size:'normal',anim:'1',amt:'10',lev:'3',home:'bazar',sound:'1',vib:'1',show:'all',minc:'0',fee:'0.16',wake:'0'};
+const PREF = {accent:'gold',size:'normal',anim:'1',amt:'50',bank:'500',lev:'3',home:'bazar',sound:'1',vib:'1',show:'all',minc:'0',fee:'0.16',wake:'0'};
 const pref = k => store.get('s13_p_'+k) || PREF[k];
 let trades = []; try{ trades = JSON.parse(store.get('s13_trades')) || []; }catch(e){}
 let resetAt = Number(store.get('s13_reset')||0);
@@ -903,6 +932,9 @@ function renderProfit(){
   const wins = done.filter(t=>t.pnl>0).length;
   const unreal = open.filter(t=>t.now&&!t.gap).reduce((s,t)=>s+pnlOf(t,t.now),0);
   $('pTotal').textContent = usd(net); $('pTotal').className = tone(net);
+  const unr = open.reduce((a,t)=>a+pnlOf(t,t.now||t.entry),0), total = bankNow()+unr;
+  $('pBank').textContent = '$'+total.toFixed(2); $('pBank').className = tone(total-Number(pref('bank')));
+  $('pBankSub').textContent = `başlanğıc $${pref('bank')} · mövqelərdə $${inUse()} · sərbəst $${(bankNow()-inUse()).toFixed(2)}`;
   $('pSub').textContent = `${done.length} bağlanmış · ≈ ${(net*1.7).toFixed(2)} AZN`;
   $('pGain').textContent = usd(gain); $('pLoss').textContent = usd(loss);
   $('pWL').textContent = `${wins} / ${done.length-wins}`;
@@ -924,7 +956,7 @@ function applyPrefs(){
   for(const k of ['accent','size','anim']) document.documentElement.dataset[k] = pref(k);
   document.querySelectorAll('.pick[data-pref]').forEach(g=>g.querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.v===pref(g.dataset.pref))));
 }
-document.querySelectorAll('.pick[data-pref] button').forEach(b=>b.onclick=()=>{ store.set('s13_p_'+b.parentElement.dataset.pref, b.dataset.v); applyPrefs(); applyFilter(); keepAwake(); });
+document.querySelectorAll('.pick[data-pref] button').forEach(b=>b.onclick=()=>{ store.set('s13_p_'+b.parentElement.dataset.pref, b.dataset.v); applyPrefs(); applyFilter(); keepAwake(); renderProfit(); });
 $('btnVReset').onclick = () => {
   if(!confirm('Virtual nəticələr silinsin?')) return;
   trades = []; resetAt = Date.now(); store.set('s13_reset', resetAt); saveTrades(); renderProfit();
@@ -994,6 +1026,62 @@ $('btnReload').onclick = async () => {
   try{ for(const k of await caches.keys()) await caches.delete(k); }catch(e){}
   location.reload();
 };
+/* ---------- Qrafiklər: keçmişə baxış ---------- */
+let gData = [], gReq = 0;
+const gVal = id => Number(document.querySelector(`#${id} button.on`).dataset.v);
+async function gLoad(){
+  const sel = $('gSym');
+  if(sel.options.length !== symbolsList.length){
+    const keep = sel.value;
+    sel.innerHTML = symbolsList.map(x=>`<option value="${x}">${prettySymbol(x)}</option>`).join('');
+    if(symbolsList.includes(keep)) sel.value = keep;
+  }
+  if(!sel.value){ $('gOut').innerHTML = '<div class="empty-state">Serverə qoşulur, bir az sonra yenidən açın</div>'; return; }
+  const req = ++gReq; let c = [];
+  try{ c = await fetch(`${API}/api/candles/${sel.value}/4H`).then(r=>r.json()); }catch(e){}
+  if(req!==gReq) return;
+  gData = Array.isArray(c) ? c : []; gDraw();
+}
+// pəncərə daxilində qiymət likvidasiya həddinə çatıbsa, bütün məbləğ itir
+function gResult(i, n, dir, amt, lev){
+  const entry = gData[i].c, limit = entry*(1 - dir*0.995/lev);
+  for(let k=i+1;k<=i+n;k++) if(dir>0 ? gData[k].l<=limit : gData[k].h>=limit) return -amt;
+  return Math.max(-amt, amt*lev*(dir*(gData[i+n].c/entry-1) - Number(pref('fee'))/100));
+}
+function gDraw(){
+  const amt = gVal('gAmt'), lev = gVal('gLev'), pts = gData.slice(-gVal('gRange')-1).map(x=>x.c);
+  const cv = $('gChart'), w = cv.clientWidth||320, h = 180, d = window.devicePixelRatio||1;
+  cv.width = w*d; cv.height = h*d; const g = cv.getContext('2d'); g.scale(d,d);
+  if(pts.length>1){
+    const lo = Math.min(...pts), hi = Math.max(...pts), up = pts[pts.length-1]>=pts[0];
+    g.strokeStyle = up?'#33c17f':'#e35b4f'; g.lineWidth = 2; g.beginPath();
+    pts.forEach((p,i)=>{ const x=i*w/(pts.length-1), y=h-18-(p-lo)/((hi-lo)||1)*(h-36); i?g.lineTo(x,y):g.moveTo(x,y); }); g.stroke();
+    g.fillStyle = '#7891a8'; g.font = '11px sans-serif'; g.fillText(fmt(hi,8),4,11); g.fillText(fmt(lo,8),4,h-3);
+  }
+  const row = (a,b,c='') => `<div class="settings-row"><span>${a}</span><b class="${c}">${b}</b></div>`;
+  $('gOut').innerHTML = [['1 gün',6],['1 həftə',42],['1 ay',180]].map(([name,n])=>{
+    const count = gData.length - n;
+    if(count < 1) return `<div class="settings-card"><h4>${name}</h4>Kifayət qədər tarixçə yoxdur</div>`;
+    const st = dir => {
+      const v = []; for(let i=0;i<count;i++) v.push(gResult(i,n,dir,amt,lev));
+      return {last:v[v.length-1], plus:Math.round(v.filter(x=>x>0).length*100/v.length), avg:v.reduce((a,b)=>a+b,0)/v.length, min:Math.min(...v), max:Math.max(...v)};
+    };
+    const L = st(1), S = st(-1);
+    const block = (t,x) => `<h4 style="margin-top:12px">${t}</h4>`
+      + row(`${name} əvvəl qoysaydın, indi`, '$'+(amt+x.last).toFixed(2), tone(x.last))
+      + row('Keçmişdə neçə faiz hallarda qazanclı', x.plus+'%')
+      + row('Orta nəticə', usd(x.avg), tone(x.avg))
+      + row('Ən pis / ən yaxşı', `${usd(x.min)} / ${usd(x.max)}`);
+    const better = L.avg>S.avg ? 'LONG' : 'SHORT';
+    return `<div class="settings-card"><h4>${name} · $${amt} · ${lev}x</h4>${block('LONG',L)}${block('SHORT',S)}
+      <div class="panel-sub" style="margin:12px 0 0">Keçmiş ${Math.round(gData.length/6)} gündə orta hesabla ${better} daha yaxşı olub${Math.max(L.avg,S.avg)<=0?', amma ikisi də qazandırmayıb':''}. Bu, sonrakı ${name} üçün proqnoz deyil.</div></div>`;
+  }).join('');
+}
+['gAmt','gLev','gRange'].forEach(id=>$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{
+  $(id).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); gDraw();
+}));
+$('gSym').onchange = gLoad;
+document.querySelector('.tab-btn[data-tab="qrafik"]').addEventListener('click', ()=>setTimeout(gLoad,0));
 applyPrefs(); keepAwake(); renderProfit(); showOkx([]); checkTrades();
 document.querySelector(`.tab-btn[data-tab="${pref('home')}"]`)?.click();
 setInterval(checkTrades, 10000);

@@ -474,25 +474,6 @@ const SN='┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈';
 function bakuTime(ts=Date.now()){ return new Date(ts).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit'}); }
 function pctBar(p,n=10){ const f=Math.round(clamp((p||0)/100,0,1)*n); return '▰'.repeat(f)+'▱'.repeat(n-f); }
 function layerIcon(v){ return v>=1?'✅':(v>=0.5?'🟢':(v===0?'➖':'❌')); }
-// Telegram siqnalı üçün sərt filtr: radar balı aşağı və ya gündəlik (1D) trendin əksinə olan siqnal göndərilmir
-const SIGNAL_MIN_RADAR = Number(process.env.SIGNAL_MIN_RADAR || 80);
-const SIGNAL_MACRO_FILTER = String(process.env.SIGNAL_MACRO_FILTER || 'true').toLowerCase() !== 'false';
-function passesStrictFilter(r){
-  if(r.signal!=='LONG'&&r.signal!=='SHORT') return false;
-  if(!(r.confidence>=SIGNAL_MIN_RADAR)) return false;
-  return !(SIGNAL_MACRO_FILTER && r.macroTrend===(r.signal==='LONG'?-1:1));
-}
-// Test bölməsində əl ilə açmaq üçün hazır göstəriş (stop = oradakı siyahıdan ən yaxın seçim, hədəf = 2 × stop)
-function testHint(r){
-  const slPct=r.slPct??(r.sl&&r.price?Math.abs(r.price-r.sl)/r.price*100:null);
-  if(!passesStrictFilter(r)||slPct==null) return [];
-  const stop=[0.8,1.5,3,5].reduce((a,b)=>Math.abs(b-slPct)<Math.abs(a-slPct)?b:a);
-  const d=r.signal==='LONG'?1:-1, px=v=>fmt(+v.toPrecision(6));
-  return [SN,
-    `👉 <b>Test bölməsinə gir</b>: ${prettySymbol(r.symbol)} · <b>${r.signal} AÇ</b>`,
-    `💵 $10  ·  Leverage <b>3x</b>  ·  Stop <b>${stop}%</b>`,
-    `Stop ≈ <code>${px(r.price*(1-d*stop/100))}</code>  ·  Hədəf ≈ <code>${px(r.price*(1+d*2*stop/100))}</code>`];
-}
 function signalMessage(r){
   const sym=prettySymbol(r.symbol), coin=sym.split('/')[0];
   const atrPct=r.atrPct??((r.atr!=null&&r.price)?(r.atr/r.price*100):null);
@@ -523,8 +504,7 @@ function signalMessage(r){
     SN,
     `⚙️ Leverage ${suggestLeverage(r.confidence,atrPct)}   ·   R:R 1:${(r.rr||2).toFixed(1)}`,
     `📊 ADX ${r.adx!=null?Number(r.adx).toFixed(0):'–'}  ·  ATR ${atrPct!=null?atrPct.toFixed(2)+'%':'–'}${macro?'  ·  1D '+macro:''}`,
-    ...(r.council?[`👥 Şura: <b>${r.council.yes}/${r.council.total}</b>`]:[]),
-    ...testHint(r)
+    ...(r.council?[`👥 Şura: <b>${r.council.yes}/${r.council.total}</b>`]:[])
   ];
   if(r.paperInfo) L.push(`📒 Paper: risk <b>${r.paperInfo.risk.toFixed(2)}</b> USDT  ·  ölçü ≈ ${fmt(+r.paperInfo.qty.toPrecision(4))} ${coin}`);
   L.push(SN,`💡 <i>TP1-ə çatanda stopu girişə çək. Heç bir siqnal 100% deyil — yalnız itirə biləcəyin qədər risk et.</i>`,`<i>#${coin} #${r.signal} #${String(r.grade).replace('+','plus')} · ${bakuTime(r.time||Date.now())}</i>`,LN);
@@ -666,7 +646,6 @@ async function scan(){
         }
         continue;
       }
-      if(!passesStrictFilter(r))continue;                 // radar < 80 və ya 1D trendin əksinə
       const now=Date.now();
       if(isMuted(symbol))continue;                         // istifadəçi 🔕 ilə susdurub
       if(newsBlock(now))continue;                          // yüksək təsirli xəbər pəncərəsi

@@ -272,7 +272,9 @@
     <div class="settings-card">
       <h4>Admin API açarı</h4>
       <div class="panel-sub" style="margin-bottom:10px;">LONG/SHORT/Bağla düymələri və balans üçün serverdəki <code>ADMIN_API_KEY</code> ilə eyni açarı daxil et. Açar yalnız bu telefonda saxlanılır.</div>
-      <input type="text" id="apiKeyInput" class="key-input" placeholder="Admin API açarı" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <input type="password" id="apiKeyInput" class="key-input" placeholder="Admin API açarı" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div class="pick" style="margin-top:10px"><button type="button" id="btnKeyShow">Göstər</button><button type="button" id="btnKeyCheck">Açarı yoxla</button></div>
+      <div class="panel-sub" id="keyState" style="margin:0 0 10px"></div>
       <div class="settings-btns">
         <button class="btn-outline" id="btnKeyClear">Sil</button>
         <button class="btn-brass" id="btnKeySave">Yadda saxla</button>
@@ -297,6 +299,36 @@
     <div class="settings-card">
       <h4>Açılış səhifəsi</h4>
       <div class="pick" data-pref="home"><button data-v="bazar">Bazar</button><button data-v="movqe">Mövqe</button><button data-v="tarixce">Tarixçə</button><button data-v="qazanc">Qazanc</button></div>
+    </div>
+
+    <div class="settings-card">
+      <h4>Yeni siqnal xəbərdarlığı</h4>
+      <div class="pick" data-pref="sound"><button data-v="1">Səs açıq</button><button data-v="0">Səs bağlı</button></div>
+      <div class="pick" data-pref="vib"><button data-v="1">Vibrasiya açıq</button><button data-v="0">Vibrasiya bağlı</button></div>
+      <div class="settings-btns"><button class="btn-outline" id="btnAlertTest">Sına</button></div>
+      <div class="panel-sub" style="margin:8px 0 0">Tətbiq açıq olanda işləyir.</div>
+    </div>
+
+    <div class="settings-card">
+      <h4>Bazar filtri</h4>
+      <div class="pick" data-pref="show"><button data-v="all">Hamısı</button><button data-v="active">LONG və SHORT</button><button data-v="LONG">LONG</button><button data-v="SHORT">SHORT</button></div>
+      <div class="pick" data-pref="minc"><button data-v="0">Hər faiz</button><button data-v="50">50%+</button><button data-v="60">60%+</button><button data-v="70">70%+</button></div>
+    </div>
+
+    <div class="settings-card">
+      <h4>Virtual komissiya (giriş və çıxış birlikdə)</h4>
+      <div class="pick" data-pref="fee"><button data-v="0.10">0.10%</button><button data-v="0.16">0.16%</button><button data-v="0.25">0.25%</button></div>
+    </div>
+
+    <div class="settings-card">
+      <h4>Ekran</h4>
+      <div class="pick" data-pref="wake"><button data-v="0">Adi</button><button data-v="1">Ekran sönməsin</button></div>
+    </div>
+
+    <div class="settings-card">
+      <h4>Alətlər</h4>
+      <div class="pick"><button type="button" id="btnTg">Telegram-a test mesajı</button></div>
+      <div class="pick"><button type="button" id="btnExport">Tarixçəni kopyala</button><button type="button" id="btnReload">Tətbiqi yenilə</button></div>
     </div>
 
     <div class="settings-card">
@@ -488,6 +520,7 @@ function renderGrid(){
   grid.querySelectorAll('.coin-card').forEach(card=>{
     card.onclick = () => openSheet(card.dataset.sym);
   });
+  applyFilter();
   const withData = symbolsList.filter(s=>analysisCache.has(s)).length;
   $('bazarSub').textContent = `${symbolsList.length} coin · 15m/30m/1H/4H konfluensiya · ${withData}/${symbolsList.length} yükləndi`;
 }
@@ -511,6 +544,7 @@ function patchCard(sym, r){
     <div class="cc-top"><div><div class="cc-sym">${prettySymbol(sym)}</div><div class="cc-price">$${fmt(r.price, r.price<10?4:2)}</div></div>${dialHtml(r.confidence, r.signal)}</div>
     <div class="cc-bottom">${pulseHtml(r.timeframes)}<span class="badge ${r.signal}">${r.signal}</span></div>`;
   card.onclick = () => openSheet(sym);
+  applyFilter();
 }
 async function refreshAllAnalysis(){
   for(const sym of symbolsList){
@@ -659,7 +693,7 @@ async function trade(side){
     const price = await lastPrice(sym);
     if(myOpen(sym)) return;
     const long = side==='LONG';
-    trades.push({manual:true,symbol:sym,side,entry:price,now:price,amt,lev,time:Date.now(),open:true,
+    trades.push({fee:Number(pref('fee'))/100,manual:true,symbol:sym,side,entry:price,now:price,amt,lev,time:Date.now(),open:true,
       sl: (long ? r.sl<price : r.sl>price) && r.sl>0 ? r.sl : null,
       tp: (long ? r.tp2>price : r.tp2<price) && r.tp2>0 ? r.tp2 : null});
     saveTrades(); renderPositions(okxList); renderProfit();
@@ -684,7 +718,7 @@ async function closeOkx(sym){
   if(!confirm(`${prettySymbol(sym)} mövqeyini bağlamaq istəyirsən?`)) return;
   try{
     const resp = await fetch(`${API}/api/close`,{method:'POST',headers:{'content-type':'application/json',...authHeaders()},body:JSON.stringify({symbol:sym})});
-    if(resp.status===401){ clearApiKey(); alert('Admin açarı yanlış və ya boşdur.'); return; }
+    if(resp.status===401){ alert('Server açarı qəbul etmədi. Açar silinmədi, Ayarlarda yoxla.'); return; }
     const r = await resp.json();
     alert(r.ok ? 'Mövqe bağlama əmri göndərildi.' : (r.error || 'Xəta baş verdi.'));
     refreshState();
@@ -756,13 +790,14 @@ async function refreshState(){
     renderPositions(s.positions||[]);
     renderHistory(s.signals||[]);
     trackSignals(s.signals||[]);
+    alertSignals(s.signals||[]);
   }catch(e){}
 }
 async function refreshBalance(){
   if(!getApiKey()){ $('topBalance').textContent = ''; $('stBalance').textContent = 'admin açarı lazımdır'; return; }
   try{
     const r = await fetch(`${API}/api/balance`,{headers:authHeaders()});
-    if(r.status===401){ clearApiKey(); $('stBalance').textContent = 'açar yanlış'; return; }
+    if(r.status===401){ $('stBalance').textContent = 'açar yanlış'; return; }
     const b = await r.json();
     const usdt = b?.details?.find(x=>x.ccy==='USDT');
     const txt = usdt ? `$${fmt(Number(usdt.availEq),2)}` : '--';
@@ -774,7 +809,7 @@ $('scannerToggle').onclick = async () => {
   const next = !$('scannerToggle').classList.contains('on');
   try{
     const resp = await fetch(`${API}/api/scanner`,{method:'POST',headers:{'content-type':'application/json',...authHeaders()},body:JSON.stringify({enabled:next})});
-    if(resp.status===401){ clearApiKey(); alert('Admin açarı yanlış və ya boşdur.'); return; }
+    if(resp.status===401){ alert('Server açarı qəbul etmədi. Açar silinmədi, Ayarlarda yoxla.'); return; }
     refreshState();
   }catch(e){ alert('Server xətası: ' + e.message); }
 };
@@ -812,7 +847,7 @@ const store = {
   get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
   set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
 };
-const PREF = {accent:'gold',size:'normal',anim:'1',amt:'10',lev:'3',home:'bazar'};
+const PREF = {accent:'gold',size:'normal',anim:'1',amt:'10',lev:'3',home:'bazar',sound:'1',vib:'1',show:'all',minc:'0',fee:'0.16',wake:'0'};
 const pref = k => store.get('s13_p_'+k) || PREF[k];
 let trades = []; try{ trades = JSON.parse(store.get('s13_trades')) || []; }catch(e){}
 let resetAt = Number(store.get('s13_reset')||0);
@@ -823,14 +858,14 @@ function trackSignals(list){
   for(const s of [...list].sort((a,b)=>a.time-b.time)){
     if((s.signal!=='LONG'&&s.signal!=='SHORT') || !(s.price>0) || !(s.sl>0) || !(s.tp2>0) || !(s.time>resetAt)) continue;
     if(trades.some(t=>!t.manual && t.symbol===s.symbol && (t.time===s.time || t.open || s.time<=t.closedAt))) continue;
-    trades.push({symbol:s.symbol,side:s.signal,entry:s.price,sl:s.sl,tp:s.tp2,time:s.time,amt:Number(pref('amt')),lev:Number(pref('lev')),open:true});
+    trades.push({fee:Number(pref('fee'))/100,symbol:s.symbol,side:s.signal,entry:s.price,sl:s.sl,tp:s.tp2,time:s.time,amt:Number(pref('amt')),lev:Number(pref('lev')),open:true});
     added = true;
   }
   if(added){ saveTrades(); checkTrades(); }
 }
 function pnlOf(t, price){
   const move = (t.side==='LONG'?1:-1) * (price/t.entry - 1);
-  return Math.max(-t.amt, t.amt*t.lev*(move - 0.0016));
+  return Math.max(-t.amt, t.amt*t.lev*(move - (t.fee ?? 0.0016)));
 }
 let checking = false;
 async function checkTrades(){
@@ -887,14 +922,79 @@ function showOkx(list){
 }
 function applyPrefs(){
   for(const k of ['accent','size','anim']) document.documentElement.dataset[k] = pref(k);
-  document.querySelectorAll('.pick').forEach(g=>g.querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.v===pref(g.dataset.pref))));
+  document.querySelectorAll('.pick[data-pref]').forEach(g=>g.querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.v===pref(g.dataset.pref))));
 }
-document.querySelectorAll('.pick button').forEach(b=>b.onclick=()=>{ store.set('s13_p_'+b.parentElement.dataset.pref, b.dataset.v); applyPrefs(); });
+document.querySelectorAll('.pick[data-pref] button').forEach(b=>b.onclick=()=>{ store.set('s13_p_'+b.parentElement.dataset.pref, b.dataset.v); applyPrefs(); applyFilter(); keepAwake(); });
 $('btnVReset').onclick = () => {
   if(!confirm('Virtual nəticələr silinsin?')) return;
   trades = []; resetAt = Date.now(); store.set('s13_reset', resetAt); saveTrades(); renderProfit();
 };
-applyPrefs(); renderProfit(); showOkx([]); checkTrades();
+function applyFilter(){
+  const show = pref('show'), min = Number(pref('minc'));
+  document.querySelectorAll('.coin-card').forEach(c=>{
+    const r = analysisCache.get(c.dataset.sym);
+    const ok = (show==='all' && !min) || (r && (show==='all' || (show==='active' ? r.signal!=='WAIT' : r.signal===show)) && (r.confidence||0)>=min);
+    c.style.display = ok ? '' : 'none';
+  });
+}
+let audio;
+document.addEventListener('pointerdown', ()=>{ try{ audio = audio || new AudioContext(); audio.resume(); }catch(e){} });
+function ring(){
+  if(pref('vib')==='1') navigator.vibrate?.([200,100,200]);
+  if(pref('sound')!=='1' || !audio) return;
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.frequency.value = 880; g.gain.value = .15; o.connect(g); g.connect(audio.destination);
+  o.start(); o.stop(audio.currentTime+.35);
+}
+let lastAlert = 0, alertReady = false;
+function alertSignals(list){
+  const newest = Math.max(0, ...list.filter(x=>x.signal==='LONG'||x.signal==='SHORT').map(x=>x.time));
+  if(alertReady && newest>lastAlert) ring();
+  lastAlert = Math.max(lastAlert,newest); alertReady = true;
+}
+let wake = null;
+async function keepAwake(){
+  try{
+    if(pref('wake')==='1'){ if(!wake || wake.released) wake = await navigator.wakeLock.request('screen'); }
+    else if(wake){ await wake.release(); wake = null; }
+  }catch(e){}
+}
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) keepAwake(); });
+$('btnAlertTest').onclick = () => { try{ audio = audio || new AudioContext(); audio.resume(); }catch(e){} ring(); };
+$('btnKeyShow').onclick = () => {
+  const i = $('apiKeyInput'); i.type = i.type==='password' ? 'text' : 'password';
+  $('btnKeyShow').textContent = i.type==='password' ? 'Göstər' : 'Gizlət';
+};
+$('btnKeyCheck').onclick = async () => {
+  const say = m => $('keyState').textContent = m;
+  const v = $('apiKeyInput').value.trim();
+  if(!v) return say('Açar yazılmayıb.');
+  store.set('seymur13ApiKey', v); say('Yoxlanır…');
+  try{
+    const r = await fetch(`${API}/api/balance`,{headers:{'X-API-Key':v}});
+    const b = await r.json();
+    say(r.status===401 ? 'Yadda saxlandı, amma server bu açarı qəbul etmir.' : r.status===503 ? 'Serverdə ADMIN_API_KEY təyin edilməyib.' : r.ok ? 'Açar düzdür və yadda saxlanıldı.' : 'Açar düzdür, OKX cavabı: '+(b.error||r.status));
+    refreshBalance();
+  }catch(e){ say('Yadda saxlandı, serverə qoşulmaq olmadı.'); }
+};
+$('btnKeySave').addEventListener('click', ()=>{ $('keyState').textContent = store.get('seymur13ApiKey') ? 'Yadda saxlanıldı.' : 'Açar saxlanmadı.'; });
+$('btnTg').onclick = async () => {
+  if(!getApiKey()){ alert('Əvvəlcə admin açarını yadda saxla.'); return; }
+  try{
+    const r = await fetch(`${API}/api/notify`,{method:'POST',headers:{'content-type':'application/json',...authHeaders()},body:JSON.stringify({text:'Seymur13: test mesajı'})});
+    const j = await r.json(); alert(r.ok ? 'Server mesajı göndərməyə çalışdı. Telegram-ı yoxla.' : (j.error||'Xəta'));
+  }catch(e){ alert('Server xətası: '+e.message); }
+};
+$('btnExport').onclick = async () => {
+  const text = trades.map(t=>`${new Date(t.time).toLocaleString('az-AZ')} ${prettySymbol(t.symbol)} ${t.side} $${t.amt} ${t.lev}x ${t.open?'açıq':usd(t.pnl)}`).join('\n');
+  if(!text){ alert('Tarixçə boşdur.'); return; }
+  try{ await navigator.clipboard.writeText(text); alert('Kopyalandı.'); }catch(e){ alert('Kopyalamaq olmadı.'); }
+};
+$('btnReload').onclick = async () => {
+  try{ for(const k of await caches.keys()) await caches.delete(k); }catch(e){}
+  location.reload();
+};
+applyPrefs(); keepAwake(); renderProfit(); showOkx([]); checkTrades();
 document.querySelector(`.tab-btn[data-tab="${pref('home')}"]`)?.click();
 setInterval(checkTrades, 10000);
 

@@ -345,7 +345,7 @@
    API kontraktı dəyişməyib: /api/state /api/analyze/:sym /api/candles/:sym/:tf /api/balance
    /api/trade /api/close /api/positions (admin) + WS /ws (scanner/state/positions). */
 
-window.SEYMUR13_API = window.SEYMUR13_API || location.origin;
+window.SEYMUR13_API = window.SEYMUR13_API || 'https://money-production-ebdd12bd.up.railway.app';
 const API = window.SEYMUR13_API;
 const WS_URL = API.replace(/^http/,'ws') + '/ws';
 const TF_ORDER = ['15m','30m','1H','4H'];
